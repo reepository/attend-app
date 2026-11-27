@@ -48,6 +48,7 @@ export const adminTable = pgTable('admins', {
   passwordHash: text('password_hash').notNull(),
   role: roleEnum('role').default('SUPER_ADMIN').notNull(),
   isActive: boolean('is_active').default(true).notNull(),
+  sessionVersion: integer('session_version').default(1).notNull(),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at'),
 });
@@ -58,6 +59,7 @@ export const adminSessionTable = pgTable('adminSessions', {
     .notNull()
     .references(() => adminTable.id, { onDelete: 'cascade' }),
   userAgent: text('user_agent'),
+  sessionVersion: integer('session_version').default(1).notNull(),
   expiresAt: timestamp('expires_at').notNull(),
   createdAt: timestamp('created_at').defaultNow(),
 });
@@ -89,7 +91,9 @@ export const employeeFaceEmbeddingTable = pgTable('employeeFaceEmbeddings', {
   employeeId: integer('employee_id')
     .notNull()
     .references(() => employeeTable.id, { onDelete: 'cascade' }),
-  embedding: jsonb('embedding').$type<number[]>().notNull(),
+  embeddingCiphertext: text('embedding_ciphertext').notNull(),
+  encryptionIv: text('encryption_iv').notNull(),
+  encryptionTag: text('encryption_tag').notNull(),
   modelVersion: text('model_version').notNull(),
   sampleLabel: text('sample_label'),
   createdAt: timestamp('created_at').defaultNow(),
