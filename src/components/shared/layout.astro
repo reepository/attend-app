@@ -1,0 +1,89 @@
+---
+import '@/styles/global.css';
+
+export interface Props {
+  title?: string;
+  description?: string;
+  canonicalUrl?: string | URL;
+  ogImage?: string;
+  ogType?: 'website' | 'article';
+  noindex?: boolean;
+  lang?: string;
+}
+
+const SITE_NAME = 'Attendance App';
+const DEFAULT_TITLE = 'Employee Face-Recognition & Geofenced Attendance System';
+const DEFAULT_DESCRIPTION =
+  'Open-source employee attendance system with client-side biometric face verification, office geofencing, multi-shift scheduling, and overtime tracking.';
+
+const {
+  title,
+  description = DEFAULT_DESCRIPTION,
+  canonicalUrl = Astro.url.href,
+  ogImage = '/favicon.svg',
+  ogType = 'website',
+  noindex = false,
+  lang = 'en',
+} = Astro.props;
+
+const pageTitle = title ? `${title} | ${SITE_NAME}` : `${SITE_NAME} — ${DEFAULT_TITLE}`;
+const resolvedCanonical = new URL(canonicalUrl, Astro.site ?? Astro.url.origin).href;
+const resolvedOgImage = new URL(ogImage, Astro.site ?? Astro.url.origin).href;
+const robotsPolicy = noindex
+  ? 'noindex, nofollow'
+  : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+---
+
+<!doctype html>
+<html lang={lang} class="scroll-smooth">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="generator" content={Astro.generator} />
+
+    <!-- Primary SEO Meta Tags -->
+    <title>{pageTitle}</title>
+    <meta name="title" content={pageTitle} />
+    <meta name="description" content={description} />
+    <meta name="robots" content={robotsPolicy} />
+    <link rel="canonical" href={resolvedCanonical} />
+
+    <!-- Favicons & App Theme -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+    <meta name="color-scheme" content="light dark" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:url" content={resolvedCanonical} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={resolvedOgImage} />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content={resolvedCanonical} />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={resolvedOgImage} />
+
+    <!-- Named slot for page-specific head elements (preload, JSON-LD, custom scripts) -->
+    <slot name="head" />
+  </head>
+  <body>
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-lg focus:bg-indigo-600 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:shadow-lg focus:outline-none"
+    >
+      Skip to main content
+    </a>
+
+    <div id="main-content" class="flex min-h-dvh flex-col">
+      <slot />
+    </div>
+  </body>
+</html>
