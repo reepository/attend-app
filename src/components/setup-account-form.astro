@@ -23,14 +23,14 @@ import {
 const result = Astro.getActionResult(actions.auth.setupInitialAdmin);
 ---
 
-<Card class:list="w-full border-none p-0!">
+<Card class:list="w-full border-none p-0! bg-background!">
   <CardHeader class="gap-4">
     <CardTitle class="text-3xl">Create super admin</CardTitle>
     <CardDescription>You need Super Admin account to use the app</CardDescription>
   </CardHeader>
 
   {result?.error && (
-    <div class="p-4 rounded-lg bg-red-100 border border-red-200 text-sm text-red-600 flex gap-3">
+    <div class="p-4 rounded-lg bg-destructive/30 border border-destructive/40 text-sm text-destructive flex gap-3">
       <TriangleExclamationPointIcon class="size-4 stroke-[2.5px] shrink-0 mt-0.5" />
 
       <div>

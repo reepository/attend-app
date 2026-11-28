@@ -6,6 +6,6 @@ interface Props extends HTMLAttributes<'p'> {}
 const { class: className = '', ...props } = Astro.props;
 ---
 
-<p class:list={['empty:hidden text-sm text-red-500', className]} {...props}>
+<p class:list={['empty:hidden text-sm text-destructive', className]} {...props}>
   <slot />
 </p>
