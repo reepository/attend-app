@@ -11,14 +11,7 @@ import {
   CardContent,
   CardFooter,
 } from '@/components/ui/card';
-import {
-  Form,
-  FormField,
-  FormLabel,
-  FormFieldDescription,
-  FormInput,
-  FormFieldError,
-} from '@/components/ui/form';
+import { Form, FormField, FormLabel, FormInput, FormFieldError } from '@/components/ui/form';
 
 const result = Astro.getActionResult(actions.auth.loginAdmin);
 ---
@@ -45,7 +38,6 @@ const result = Astro.getActionResult(actions.auth.loginAdmin);
         <FormLabel for="email">Email address</FormLabel>
         <FormInput id="email" name="email" type="email" placeholder="admin@example.com" required />
         <FormFieldError id="emailFieldError" />
-        <FormFieldDescription>This will be used as your primary email address</FormFieldDescription>
       </FormField>
 
       <FormField>
