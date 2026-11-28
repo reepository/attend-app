@@ -1,3 +1,14 @@
-<div class="w-full h-full">
-  <slot />
+---
+import Sidebar from '../sidebar.astro';
+import Appbar from '../appbar.astro';
+---
+
+<div class="flex-1 p-3 flex gap-4 bg-muted overflow-hidden">
+  <Sidebar />
+
+  <div class="flex flex-col gap-4">
+    <Appbar />
+
+    <slot />
+  </div>
 </div>

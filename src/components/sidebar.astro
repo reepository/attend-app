@@ -1,0 +1,159 @@
+---
+import { cn } from '@/lib/utils';
+import { Image } from 'astro:assets';
+
+import Button, { buttonVariants } from './ui/button.astro';
+
+import {
+  Grid2x2Icon,
+  UsersIcon,
+  ClockIcon,
+  LogsIcon,
+  UserRoundShieldIcon,
+  SettingsIcon,
+  PanelLeftIcon,
+  type AstroComponent,
+} from '@lucide/astro';
+
+import logoColor from '@/assets/logo-color.png';
+
+type Nav = { label: string; to: string; icon: AstroComponent };
+
+const NAVIGATIONS: { groupName: string; nav: Nav[] }[] = [
+  { groupName: 'General', nav: [{ label: 'Dashboard', to: '/admin', icon: Grid2x2Icon }] },
+  {
+    groupName: 'Company',
+    nav: [
+      { label: 'Employees', to: '/admin/employees', icon: UsersIcon },
+      { label: 'Shifts', to: '/admin/shifts', icon: ClockIcon },
+      { label: 'Logs', to: '/admin/logs', icon: LogsIcon },
+      { label: 'Admins', to: '/admin/admins', icon: UserRoundShieldIcon },
+    ],
+  },
+  { groupName: 'Tools', nav: [{ label: 'Settings', to: '/admin/settings', icon: SettingsIcon }] },
+];
+
+const currentPath = Astro.url.pathname.replace(/\/$/, '') || '/';
+const activeLinkClass = cn(buttonVariants({ variant: 'secondary' }), 'justify-start w-full px-3');
+const inactiveLinkClass = cn(buttonVariants({ variant: 'ghost' }), 'justify-start w-full px-3');
+---
+
+<aside
+  id="sidebar"
+  transition:persist
+  data-active-class={activeLinkClass}
+  data-inactive-class={inactiveLinkClass}
+  class="group w-70 data-[collapsed=true]:w-17 rounded-xl bg-card border border-border flex flex-col justify-between shrink-0 transition-[width] duration-200 ease-in-out overflow-hidden"
+>
+  <div>
+    <header class="p-5 flex items-center justify-between gap-6 group-data-[collapsed=true]:justify-center border-b border-border">
+      <div class="flex items-baseline gap-1 overflow-hidden group-data-[collapsed=true]:hidden">
+        <Image src={logoColor} width={24} height={24} alt="Logo" class="shrink-0" />
+        <span class="font-semibold text-indigo-900 dark:text-indigo-300 text-lg text-nowrap">
+          Attend.
+        </span>
+      </div>
+
+      <Button
+        variant="ghost"
+        size="icon"
+        type="button"
+        aria-label="Toggle sidebar"
+        class="sidebar-toggle-btn shrink-0"
+      >
+        <PanelLeftIcon class="size-4 stroke-2.5" />
+      </Button>
+    </header>
+
+    <section class="p-5 px-3 py-10">
+      <nav class="flex flex-col gap-y-10">
+        {NAVIGATIONS.map((group) => {
+          return (
+            <div aria-label={group.groupName} class="space-y-3">
+              <span class="text-xs tracking-tight uppercase text-muted-foreground block ml-3 text-nowrap group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out">
+                {group.groupName}
+              </span>
+
+              <ul class="space-y-1">
+                {group.nav.map((item) => {
+                  const isActive =
+                    item.to === '/admin'
+                      ? currentPath === '/admin'
+                      : currentPath.startsWith(item.to);
+
+                  return (
+                    <li class="text-foreground">
+                      <a
+                        href={item.to}
+                        title={item.label}
+                        data-nav-link
+                        class={isActive ? activeLinkClass : inactiveLinkClass}
+                      >
+                        <item.icon class="size-4.5 stroke-2.5 shrink-0" />
+                        <span class="line-clamp-1 group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out">
+                          {item.label}
+                        </span>
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </nav>
+    </section>
+  </div>
+
+  <footer class="p-5 border-t border-border"></footer>
+</aside>
+
+<script>
+  const SIDEBAR_STORAGE_KEY = 'sidebar-state';
+
+  const initSidebar = () => {
+    const sideBarEl = document.getElementById('sidebar');
+    const toggleBtns = document.querySelectorAll<HTMLElement>('.sidebar-toggle-btn');
+    if (!sideBarEl) return;
+
+    const setCollapsed = (collapsed: boolean) => {
+      if (collapsed) {
+        sideBarEl.setAttribute('data-collapsed', 'true');
+      } else {
+        sideBarEl.removeAttribute('data-collapsed');
+      }
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? 'closed' : 'open');
+    };
+
+    // Restore saved state from URL param or localStorage
+    const urlParam = new URL(window.location.href).searchParams.get('sidebar');
+    const savedState = urlParam ?? localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    setCollapsed(savedState === 'closed');
+
+    // Bind toggle listener once on each toggle button
+    toggleBtns.forEach((btn) => {
+      if (!btn.hasAttribute('data-bound')) {
+        btn.setAttribute('data-bound', 'true');
+        btn.addEventListener('click', () => {
+          const isCurrentlyCollapsed = sideBarEl.getAttribute('data-collapsed') === 'true';
+          setCollapsed(!isCurrentlyCollapsed);
+        });
+      }
+    });
+
+    // Update active link styles after every ClientRouter navigation
+    const currentPath = window.location.pathname.replace(/\/$/, '') || '/';
+    const activeClass = sideBarEl.dataset.activeClass ?? '';
+    const inactiveClass = sideBarEl.dataset.inactiveClass ?? '';
+
+    sideBarEl.querySelectorAll<HTMLAnchorElement>('a[data-nav-link]').forEach((link) => {
+      const targetPath = link.getAttribute('href') ?? '';
+      const isActive =
+        targetPath === '/admin' ? currentPath === '/admin' : currentPath.startsWith(targetPath);
+
+      link.className = isActive ? activeClass : inactiveClass;
+    });
+  };
+
+  document.addEventListener('astro:page-load', initSidebar);
+</script>

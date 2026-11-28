@@ -53,7 +53,7 @@ export const buttonVariants = ({
   radius?: NonNullable<Props['radius']>;
 } = {}) => {
   return cn(
-    'relative active:scale-98 transition-all cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-2 text-sm font-medium',
+    'relative active:scale-98 transition-all cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-2.5 text-sm font-medium',
     colorVariants[variant],
     sizeVariants[size],
     radiusVariants[radius]
