@@ -21,13 +21,23 @@ const getMaxLoginAttempts = () => {
   );
 };
 
+const passwordSchema = z
+  .string()
+  .min(1, 'Password is required')
+  .regex(/^\S+$/, 'Password must not contain spaces')
+  .min(8, 'Password must be at least 8 characters')
+  .regex(/[a-z]/, 'Password must include at least one lowercase letter')
+  .regex(/[A-Z]/, 'Password must include at least one uppercase letter')
+  .regex(/[0-9]/, 'Password must include at least one number')
+  .regex(/[^A-Za-z0-9\s]/, 'Password must include at least one special character');
+
 export const authActions = {
   setupInitialAdmin: defineAction({
     accept: 'form',
     input: z.object({
       name: z.string().trim().min(2, 'Name must be at least 2 characters'),
       email: z.email('Please enter a valid email').trim(),
-      password: z.string().min(8, 'Password must be at least 8 characters'),
+      password: passwordSchema,
     }),
     handler: async (input, context) => {
       const clientIp = context.clientAddress || 'unknown';
@@ -93,7 +103,7 @@ export const authActions = {
     accept: 'form',
     input: z.object({
       email: z.email('Please enter a valid email').trim(),
-      password: z.string().min(8, 'Password is required'),
+      password: passwordSchema,
     }),
     handler: async (input, context) => {
       const clientIp = context.clientAddress || 'unknown';
@@ -103,7 +113,7 @@ export const authActions = {
       if (!rate.allowed) {
         throw new ActionError({
           code: 'TOO_MANY_REQUESTS',
-          message: `Too many login attempts. Please try again in ${Math.ceil(rate.retryAfterSeconds / 60 / 1000)} minutes`,
+          message: `Too many login attempts. Please try again in ${Math.ceil(rate.retryAfterSeconds / 60)} minutes`,
         });
       }
 
@@ -172,7 +182,7 @@ export const authActions = {
     input: z.object({
       name: z.string().trim().min(2, 'Name must be at least 2 characters'),
       email: z.email('Please enter a valid email').trim(),
-      password: z.string().min(8, 'Password must be at least 8 characters'),
+      password: passwordSchema,
       role: z.enum(['ADMIN', 'SUPER_ADMIN']).default('ADMIN'),
     }),
     handler: async (input, context) => {

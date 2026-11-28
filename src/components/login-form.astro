@@ -1,8 +1,8 @@
 ---
 import { actions } from 'astro:actions';
-import { UserIcon, TriangleExclamationPointIcon } from '@lucide/astro';
+import { TriangleExclamationPointIcon } from '@lucide/astro';
 
-import Button, { buttonVariants } from '@/components/ui/button.astro';
+import Button from '@/components/ui/button.astro';
 import {
   Card,
   CardDescription,
@@ -20,16 +20,13 @@ import {
   FormFieldError,
 } from '@/components/ui/form';
 
-const result = Astro.getActionResult(actions.auth.setupInitialAdmin);
-if (result && !result.error) {
-  return Astro.redirect('/admin');
-}
+const result = Astro.getActionResult(actions.auth.loginAdmin);
 ---
 
 <Card class:list="w-full border-none p-0!">
   <CardHeader class="gap-4">
-    <CardTitle class="text-3xl">Create super admin</CardTitle>
-    <CardDescription>You need Super Admin account to use the app</CardDescription>
+    <CardTitle class="text-3xl">Login</CardTitle>
+    <CardDescription>Login to your account to use the app</CardDescription>
   </CardHeader>
 
   {result?.error && (
@@ -43,21 +40,7 @@ if (result && !result.error) {
   )}
 
   <CardContent>
-    <Form id="setupForm" method="POST" action={actions.auth.setupInitialAdmin} novalidate>
-      <FormField>
-        <FormLabel for="name">Full name</FormLabel>
-        <FormInput
-          id="name"
-          name="name"
-          type="text"
-          placeholder="System Admin"
-          required
-          minlength={2}
-        />
-        <FormFieldError id="nameFieldError" />
-        <FormFieldDescription>Make sure to enter you full government name</FormFieldDescription>
-      </FormField>
-
+    <Form id="setupForm" method="POST" action={actions.auth.loginAdmin} novalidate>
       <FormField>
         <FormLabel for="email">Email address</FormLabel>
         <FormInput id="email" name="email" type="email" placeholder="admin@example.com" required />
@@ -74,7 +57,7 @@ if (result && !result.error) {
           placeholder="********"
           minlength={8}
           required
-          autocomplete="new-password"
+          autocomplete="current-password"
         />
         <FormFieldError id="passwordFieldError" />
       </FormField>
@@ -83,23 +66,16 @@ if (result && !result.error) {
 
   <CardFooter class="flex flex-col gap-2">
     <Button type="submit" form="setupForm" class="w-full">
-      Complete setup
-      <UserIcon class="size-4 stroke-3" />
+      Login
     </Button>
-
-    <a href="/login" class={buttonVariants({ variant: 'ghost' })}>
-      Already have an account? Login
-    </a>
   </CardFooter>
 </Card>
 
 <script>
   const formEl = document.getElementById('setupForm') as HTMLFormElement | null;
-  const nameEl = document.getElementById('name') as HTMLInputElement | null;
   const emailEl = document.getElementById('email') as HTMLInputElement | null;
   const passWordEl = document.getElementById('password') as HTMLInputElement | null;
 
-  const nameErrorEl = document.getElementById('nameFieldError') as HTMLParagraphElement | null;
   const emailErrorEl = document.getElementById('emailFieldError') as HTMLParagraphElement | null;
   const passwordErrorEl = document.getElementById(
     'passwordFieldError'
@@ -146,21 +122,6 @@ if (result && !result.error) {
     }
   };
 
-  const validateName = () => {
-    if (!nameEl) return true;
-    const value = nameEl.value.trim();
-    let error = '';
-
-    if (!value) {
-      error = 'Full name is required';
-    } else if (value.length < 2) {
-      error = 'Name must be at least 2 characters';
-    }
-
-    setFieldError(nameEl, nameErrorEl, error);
-    return !error;
-  };
-
   const validateEmail = () => {
     if (!emailEl) return true;
     const value = emailEl.value.trim();
@@ -195,20 +156,16 @@ if (result && !result.error) {
     validatePassword();
   });
 
-  nameEl?.addEventListener('input', validateName);
-  nameEl?.addEventListener('blur', validateName);
-
   emailEl?.addEventListener('input', validateEmail);
   emailEl?.addEventListener('blur', validateEmail);
 
   passWordEl?.addEventListener('input', validatePassword);
 
   formEl?.addEventListener('submit', (e) => {
-    const isNameValid = validateName();
     const isEmailValid = validateEmail();
     const isPasswordValid = validatePassword();
 
-    if (!isNameValid || !isEmailValid || !isPasswordValid) {
+    if (!isEmailValid || !isPasswordValid) {
       e.preventDefault();
     }
   });

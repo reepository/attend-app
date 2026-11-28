@@ -1,4 +1,5 @@
 ---
+import { actions } from 'astro:actions';
 import { count } from 'drizzle-orm';
 import { db } from '@/db';
 import { adminTable } from '@/db/schema';
@@ -9,10 +10,15 @@ import { Image } from 'astro:assets';
 
 import { buttonVariants } from '@/components/ui/button.astro';
 import AstroMainLayout from '@/components/shared/layout.astro';
-import LoginForm from '@/components/login-form.astro';
+import SetupAccountForm from '@/components/setup-account-form.astro';
 
 import logoColor from '@/assets/logo-color.png';
 import logoWhite from '@/assets/logo-white.png';
+
+const result = Astro.getActionResult(actions.auth.setupInitialAdmin);
+if (result && !result.error) {
+  return Astro.redirect('/admin');
+}
 
 const [{ value: adminCount }] = await db.select({ value: count() }).from(adminTable);
 if (adminCount > 0) return Astro.redirect('/login');
@@ -36,7 +42,7 @@ const BENEFITS = [
 ];
 ---
 
-<AstroMainLayout title="Initial System Setup" noindex={true}>
+<AstroMainLayout title="Attend - Initial System Setup" noindex={true}>
   <main class="grid grid-cols-1 xl:grid-cols-8 bg-background min-h-dvh">
     <div class="p-5 pr-0 col-span-5 w-full h-full hidden xl:block">
       <div class="rounded-2xl w-full h-full relative overflow-hidden bg-indigo-100">
@@ -79,7 +85,7 @@ const BENEFITS = [
 
         <div class="w-full max-w-md space-y-6">
           <Image src={logoColor} alt="" width={36} />
-          <LoginForm />
+          <SetupAccountForm />
         </div>
       </div>
     </div>

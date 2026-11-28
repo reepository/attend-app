@@ -1,0 +1,212 @@
+---
+import { actions } from 'astro:actions';
+import { UserIcon, TriangleExclamationPointIcon } from '@lucide/astro';
+
+import Button, { buttonVariants } from '@/components/ui/button.astro';
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  CardFooter,
+} from '@/components/ui/card';
+import {
+  Form,
+  FormField,
+  FormLabel,
+  FormFieldDescription,
+  FormInput,
+  FormFieldError,
+} from '@/components/ui/form';
+
+const result = Astro.getActionResult(actions.auth.setupInitialAdmin);
+---
+
+<Card class:list="w-full border-none p-0!">
+  <CardHeader class="gap-4">
+    <CardTitle class="text-3xl">Create super admin</CardTitle>
+    <CardDescription>You need Super Admin account to use the app</CardDescription>
+  </CardHeader>
+
+  {result?.error && (
+    <div class="p-4 rounded-lg bg-red-100 border border-red-200 text-sm text-red-600 flex gap-3">
+      <TriangleExclamationPointIcon class="size-4 stroke-[2.5px] shrink-0 mt-0.5" />
+
+      <div>
+        <p>{result.error.message}</p>
+      </div>
+    </div>
+  )}
+
+  <CardContent>
+    <Form id="setupForm" method="POST" action={actions.auth.setupInitialAdmin} novalidate>
+      <FormField>
+        <FormLabel for="name">Full name</FormLabel>
+        <FormInput
+          id="name"
+          name="name"
+          type="text"
+          placeholder="System Admin"
+          required
+          minlength={2}
+        />
+        <FormFieldError id="nameFieldError" />
+        <FormFieldDescription>Make sure to enter you full government name</FormFieldDescription>
+      </FormField>
+
+      <FormField>
+        <FormLabel for="email">Email address</FormLabel>
+        <FormInput id="email" name="email" type="email" placeholder="admin@example.com" required />
+        <FormFieldError id="emailFieldError" />
+        <FormFieldDescription>This will be used as your primary email address</FormFieldDescription>
+      </FormField>
+
+      <FormField>
+        <FormLabel for="password">Password</FormLabel>
+        <FormInput
+          id="password"
+          name="password"
+          type="password"
+          placeholder="********"
+          minlength={8}
+          required
+          autocomplete="new-password"
+        />
+        <FormFieldError id="passwordFieldError" />
+      </FormField>
+    </Form>
+  </CardContent>
+
+  <CardFooter class="flex flex-col gap-2">
+    <Button type="submit" form="setupForm" class="w-full">
+      Complete setup
+      <UserIcon class="size-4 stroke-3" />
+    </Button>
+
+    <a href="/login" class={buttonVariants({ variant: 'ghost' })}>
+      Already have an account? Login
+    </a>
+  </CardFooter>
+</Card>
+
+<script>
+  const formEl = document.getElementById('setupForm') as HTMLFormElement | null;
+  const nameEl = document.getElementById('name') as HTMLInputElement | null;
+  const emailEl = document.getElementById('email') as HTMLInputElement | null;
+  const passWordEl = document.getElementById('password') as HTMLInputElement | null;
+
+  const nameErrorEl = document.getElementById('nameFieldError') as HTMLParagraphElement | null;
+  const emailErrorEl = document.getElementById('emailFieldError') as HTMLParagraphElement | null;
+  const passwordErrorEl = document.getElementById(
+    'passwordFieldError'
+  ) as HTMLParagraphElement | null;
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  const passwordRequirements = [
+    { test: (val: string) => val.length > 0, message: 'Password is required' },
+    { test: (val: string) => !/\s/.test(val), message: 'Password must not contain spaces' },
+    { test: (val: string) => val.length >= 8, message: 'Password must be at least 8 characters' },
+    {
+      test: (val: string) => /[a-z]/.test(val),
+      message: 'Password must include at least one lowercase letter',
+    },
+    {
+      test: (val: string) => /[A-Z]/.test(val),
+      message: 'Password must include at least one uppercase letter',
+    },
+    {
+      test: (val: string) => /[0-9]/.test(val),
+      message: 'Password must include at least one number',
+    },
+    {
+      test: (val: string) => /[^A-Za-z0-9\s]/.test(val),
+      message: 'Password must include at least one special character',
+    },
+  ];
+
+  const setFieldError = (
+    inputEl: HTMLInputElement | null,
+    errorEl: HTMLParagraphElement | null,
+    errorMessage: string
+  ) => {
+    if (!inputEl || !errorEl) return;
+    const formField = inputEl.closest('[data-slot="form-field"]') ?? inputEl.parentElement;
+
+    if (errorMessage) {
+      formField?.setAttribute('data-error', 'true');
+      errorEl.textContent = errorMessage;
+    } else {
+      formField?.removeAttribute('data-error');
+      errorEl.textContent = '';
+    }
+  };
+
+  const validateName = () => {
+    if (!nameEl) return true;
+    const value = nameEl.value.trim();
+    let error = '';
+
+    if (!value) {
+      error = 'Full name is required';
+    } else if (value.length < 2) {
+      error = 'Name must be at least 2 characters';
+    }
+
+    setFieldError(nameEl, nameErrorEl, error);
+    return !error;
+  };
+
+  const validateEmail = () => {
+    if (!emailEl) return true;
+    const value = emailEl.value.trim();
+    let error = '';
+
+    if (!value) {
+      error = 'Email address is required';
+    } else if (!emailRegex.test(value)) {
+      error = 'Please enter a valid email address';
+    }
+
+    setFieldError(emailEl, emailErrorEl, error);
+    return !error;
+  };
+
+  const validatePassword = () => {
+    if (!passWordEl) return true;
+    const value = passWordEl.value;
+    const failedRule = passwordRequirements.find((rule) => !rule.test(value));
+    const error = failedRule ? failedRule.message : '';
+
+    setFieldError(passWordEl, passwordErrorEl, error);
+    return !error;
+  };
+
+  passWordEl?.addEventListener('focus', () => {
+    passWordEl.type = 'text';
+  });
+
+  passWordEl?.addEventListener('blur', () => {
+    passWordEl.type = 'password';
+    validatePassword();
+  });
+
+  nameEl?.addEventListener('input', validateName);
+  nameEl?.addEventListener('blur', validateName);
+
+  emailEl?.addEventListener('input', validateEmail);
+  emailEl?.addEventListener('blur', validateEmail);
+
+  passWordEl?.addEventListener('input', validatePassword);
+
+  formEl?.addEventListener('submit', (e) => {
+    const isNameValid = validateName();
+    const isEmailValid = validateEmail();
+    const isPasswordValid = validatePassword();
+
+    if (!isNameValid || !isEmailValid || !isPasswordValid) {
+      e.preventDefault();
+    }
+  });
+</script>
