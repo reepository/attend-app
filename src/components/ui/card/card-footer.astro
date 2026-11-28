@@ -1,0 +1,7 @@
+---
+const { class: className = '' } = Astro.props;
+---
+
+<footer class:list={['relative', className]}>
+  <slot />
+</footer>

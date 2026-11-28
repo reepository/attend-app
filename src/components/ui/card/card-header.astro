@@ -1,0 +1,7 @@
+---
+const { class: className = '' } = Astro.props;
+---
+
+<header class:list={['flex flex-col relative gap-1', className]}>
+  <slot />
+</header>

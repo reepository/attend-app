@@ -1,0 +1,7 @@
+---
+const { class: className = '' } = Astro.props;
+---
+
+<p class:list={['text-muted-foreground text-sm leading-4', className]}>
+  <slot />
+</p>
