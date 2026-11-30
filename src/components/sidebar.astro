@@ -136,7 +136,7 @@ const isInitiallyCollapsed = Astro.cookies.get('sidebar-state')?.value === 'clos
         </div>
       </div>
 
-      <div class="group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out absolute top-3 right-3">
+      <div class="group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md group-data-[collapsed=true]:pointer-events-none transition-all duration-150 ease-out absolute top-3 right-3">
         <LogoutButton />
       </div>
     </div>
