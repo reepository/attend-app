@@ -3,9 +3,9 @@ import { cn } from '@/lib/utils';
 import { Image } from 'astro:assets';
 
 import {
-  Grid2x2Icon,
+  LayoutDashboardIcon,
   UsersIcon,
-  ClockIcon,
+  HourglassIcon,
   LogsIcon,
   UserRoundShieldIcon,
   SettingsIcon,
@@ -16,17 +16,17 @@ import {
 import Button, { buttonVariants } from './ui/button.astro';
 import LogoutButton from './logout-button.astro';
 
-import logoColor from '@/assets/logo-color.png';
+import logoBlack from '@/assets/logo-black.png';
 
 type Nav = { label: string; to: string; icon: AstroComponent };
 
 const NAVIGATIONS: { groupName: string; nav: Nav[] }[] = [
-  { groupName: 'General', nav: [{ label: 'Dashboard', to: '/admin', icon: Grid2x2Icon }] },
+  { groupName: 'General', nav: [{ label: 'Dashboard', to: '/admin', icon: LayoutDashboardIcon }] },
   {
     groupName: 'Company',
     nav: [
       { label: 'Employees', to: '/admin/employees', icon: UsersIcon },
-      { label: 'Shifts', to: '/admin/shifts', icon: ClockIcon },
+      { label: 'Shifts', to: '/admin/shifts', icon: HourglassIcon },
       { label: 'Logs', to: '/admin/logs', icon: LogsIcon },
       { label: 'Admins', to: '/admin/admins', icon: UserRoundShieldIcon },
     ],
@@ -37,11 +37,11 @@ const NAVIGATIONS: { groupName: string; nav: Nav[] }[] = [
 const currentPath = Astro.url.pathname.replace(/\/$/, '') || '/';
 const activeLinkClass = cn(
   buttonVariants({ variant: 'secondary' }),
-  'bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/80! justify-start w-full px-3'
+  'bg-background text-foreground hover:bg-background/80 justify-start w-full px-3'
 );
 const inactiveLinkClass = cn(
   buttonVariants({ variant: 'ghost' }),
-  'justify-start w-full px-3 hover:bg-sidebar-accent! text-sidebar-accent-foreground'
+  'justify-start w-full px-3 text-mauve-500 hover:bg-mauve-50'
 );
 
 const currentAdmin = Astro.locals.admin;
@@ -53,13 +53,13 @@ const isInitiallyCollapsed = Astro.cookies.get('sidebar-state')?.value === 'clos
   data-collapsed={isInitiallyCollapsed ? 'true' : undefined}
   data-active-class={activeLinkClass}
   data-inactive-class={inactiveLinkClass}
-  class="group w-70 data-[collapsed=true]:w-17.25 rounded-xl bg-card border border-border flex flex-col justify-between shrink-0 transition-[width] duration-200 ease-in-out overflow-hidden"
+  class="group w-70 data-[collapsed=true]:w-17.25 bg-muted border-r border-border flex flex-col justify-between shrink-0 transition-[width] duration-200 ease-in-out overflow-hidden"
 >
   <div>
-    <header class="p-5 flex items-center justify-between gap-6 group-data-[collapsed=true]:justify-center border-b border-border">
+    <header class="p-5 flex items-center justify-between gap-6 group-data-[collapsed=true]:justify-center">
       <div class="flex items-baseline gap-1 overflow-hidden group-data-[collapsed=true]:hidden">
-        <Image loading="eager" src={logoColor} width={24} height={24} alt="Logo" class="shrink-0" />
-        <span class="font-semibold text-indigo-900 dark:text-indigo-300 text-lg text-nowrap">
+        <Image loading="eager" src={logoBlack} width={24} height={24} alt="Logo" class="shrink-0" />
+        <span class="font-semibold text-mauve-900 dark:text-indigo-300 text-lg text-nowrap">
           Attend.
         </span>
       </div>
@@ -75,12 +75,15 @@ const isInitiallyCollapsed = Astro.cookies.get('sidebar-state')?.value === 'clos
       </Button>
     </header>
 
-    <section class="p-5 px-3 py-10">
-      <nav class="flex flex-col gap-y-10">
+    <section class="py-10">
+      <nav class="flex flex-col gap-y-8">
         {NAVIGATIONS.map((group) => {
           return (
-            <div aria-label={group.groupName} class="space-y-3">
-              <span class="text-xs tracking-tight uppercase text-muted-foreground block ml-3 text-nowrap group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out">
+            <div
+              aria-label={group.groupName}
+              class="space-y-3 px-3 pt-6 border-t border-border first:border-none first:pt-0"
+            >
+              <span class="text-xs tracking-tight text-foreground block ml-3 text-nowrap group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out">
                 {group.groupName}
               </span>
 
@@ -99,7 +102,10 @@ const isInitiallyCollapsed = Astro.cookies.get('sidebar-state')?.value === 'clos
                         data-nav-link
                         class={isActive ? activeLinkClass : inactiveLinkClass}
                       >
-                        <item.icon class="size-4.5 stroke-2.5 shrink-0" />
+                        <item.icon
+                          fill-opacity={isActive ? 1 : 0}
+                          class="size-4.5 stroke-2.5 shrink-0 fill-current fillop"
+                        />
                         <span class="line-clamp-1 group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out">
                           {item.label}
                         </span>
@@ -115,20 +121,24 @@ const isInitiallyCollapsed = Astro.cookies.get('sidebar-state')?.value === 'clos
     </section>
   </div>
 
-  <footer class="p-5 px-3 pl-3.75 border-t border-border flex justify-between gap-6 w-full bg-accent/30">
-    <div class="flex items-center gap-3">
-      <span class="upppercase text-sm bg-muted text-muted-foreground border border-border rounded-full size-9 shrink-0 grid place-items-center">
-        {currentAdmin?.name?.charAt(0)}
-      </span>
+  <footer class="p-5 px-3 border-t border-border">
+    <div class="group-data-[collapsed=true]:p-0 group-data-[collapsed=true]:bg-transparent group-data-[collapsed=true]:border-none group-data-[collapsed=true]:ml-1 p-3 transition-all duration-150 ease-out rounded-xl flex justify-between gap-6 w-full bg-card border border-border relative">
+      <div class="flex items-center gap-3 pr-9">
+        <span class="upppercase text-sm bg-muted group-data-[collapsed=true]:bg-card text-muted-foreground border border-border rounded-md size-9 shrink-0 grid place-items-center">
+          {currentAdmin?.name?.charAt(0)}
+        </span>
 
-      <div class="group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out">
-        <p class="text-sm text-foreground line-clamp-1 font-medium">{currentAdmin?.name}</p>
-        <p class="text-xs text-muted-foreground line-clamp-1">{currentAdmin?.email}</p>
+        <div class="group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out">
+          <p class="text-sm text-foreground line-clamp-1 font-medium">{currentAdmin?.name}</p>
+          <p class="text-xs text-muted-foreground line-clamp-1 font-normal">
+            {currentAdmin?.email}
+          </p>
+        </div>
       </div>
-    </div>
 
-    <div class="group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out">
-      <LogoutButton />
+      <div class="group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out absolute top-3 right-3">
+        <LogoutButton />
+      </div>
     </div>
   </footer>
 </aside>

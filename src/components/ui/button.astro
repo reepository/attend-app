@@ -17,7 +17,8 @@ const {
 } = Astro.props;
 
 export const colorVariants: Record<NonNullable<Props['variant']>, string> = {
-  primary: 'bg-primary text-primary-foreground shadow-xs hover:bg-primary/90',
+  primary:
+    'bg-linear-to-t from-primary to-mauve-500 via-mauve-800 text-primary-foreground shadow-xs hover:bg-primary/90 border border-mauve-50',
   secondary: 'bg-secondary text-secondary-foreground shadow-xs hover:bg-mist-200',
   ghost: 'text-accent-foreground hover:bg-accent hover:text-accent-foreground',
   outline:

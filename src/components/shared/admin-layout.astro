@@ -3,10 +3,10 @@ import Sidebar from '../sidebar.astro';
 import Appbar from '../appbar.astro';
 ---
 
-<div class="flex-1 flex p-3 gap-10 bg-muted overflow-hidden">
+<div class="flex-1 flex bg-muted overflow-hidden">
   <Sidebar />
 
-  <div class="flex-1 flex flex-col gap-3 py-6 px-3 pl-0 min-w-0">
+  <div class="flex-1 flex flex-col min-w-0 bg-background">
     <Appbar />
 
     <slot />
