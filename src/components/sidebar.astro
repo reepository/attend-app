@@ -56,12 +56,9 @@ const isInitiallyCollapsed = Astro.cookies.get('sidebar-state')?.value === 'clos
   class="group w-70 data-[collapsed=true]:w-17.25 bg-muted border-r border-border flex flex-col justify-between shrink-0 transition-[width] duration-200 ease-in-out overflow-hidden"
 >
   <div>
-    <header class="p-5 flex items-center justify-between gap-6 group-data-[collapsed=true]:justify-center">
-      <div class="flex items-baseline gap-1 overflow-hidden group-data-[collapsed=true]:hidden">
-        <Image loading="eager" src={logoBlack} width={24} height={24} alt="Logo" class="shrink-0" />
-        <span class="font-semibold text-mauve-900 dark:text-indigo-300 text-lg text-nowrap">
-          Attend.
-        </span>
+    <header class="p-5 flex items-center justify-between gap-6 relative min-h-17.5">
+      <div class="p-1 blur-0 bg-card rounded-md border border-border group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out">
+        <Image loading="eager" src={logoBlack} width={20} height={20} alt="Logo" class="shrink-0" />
       </div>
 
       <Button
@@ -69,13 +66,13 @@ const isInitiallyCollapsed = Astro.cookies.get('sidebar-state')?.value === 'clos
         size="icon"
         type="button"
         aria-label="Toggle sidebar"
-        class="sidebar-toggle-btn shrink-0"
+        class="sidebar-toggle-btn shrink-0 absolute top-5 right-5"
       >
         <PanelLeftIcon class="size-4 stroke-2.5" />
       </Button>
     </header>
 
-    <section class="py-10">
+    <section class="py-10 pt-5">
       <nav class="flex flex-col gap-y-8">
         {NAVIGATIONS.map((group) => {
           return (

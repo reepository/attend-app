@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 import { type HTMLAttributes } from 'astro/types';
 
 interface Props extends HTMLAttributes<'button'> {
-  variant?: 'primary' | 'secondary' | 'ghost' | 'outline';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'outline' | 'destructive';
   size?: 'default' | 'sm' | 'lg' | 'icon' | 'icon-sm' | 'icon-lg';
   radius?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | 'full';
 }
@@ -23,6 +23,8 @@ export const colorVariants: Record<NonNullable<Props['variant']>, string> = {
   ghost: 'text-accent-foreground hover:bg-accent hover:text-accent-foreground',
   outline:
     'text-accent-foreground border border-input bg-background shadow-xs hover:bg-accent hover:text-accent-foreground',
+  destructive:
+    'bg-destructive text-white shadow-xs hover:bg-destructive/90 border border-destructive',
 };
 
 export const sizeVariants: Record<NonNullable<Props['size']>, string> = {
@@ -46,7 +48,7 @@ export const radiusVariants: Record<NonNullable<Props['radius']>, string> = {
 export const buttonVariants = ({
   variant = 'primary',
   size = 'default',
-  radius = 'md',
+  radius = 'lg',
 }: {
   className?: string;
   variant?: NonNullable<Props['variant']>;

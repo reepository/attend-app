@@ -245,7 +245,7 @@ export const authActions = {
       targetAdminId: z.coerce.number().int().positive(),
       isActive: z
         .enum(['true', 'false'])
-        .optional()
+        .nullish()
         .transform((val) => {
           if (!val) return undefined;
           return val === 'true';

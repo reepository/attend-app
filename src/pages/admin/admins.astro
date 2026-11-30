@@ -1,0 +1,227 @@
+---
+import { actions } from 'astro:actions';
+import { asc } from 'drizzle-orm';
+import { db } from '@/db';
+import { adminTable } from '@/db/schema';
+
+import AstroMainLayout from '@/components/shared/layout.astro';
+import AdminLayout from '@/components/shared/admin-layout.astro';
+import Button from '@/components/ui/button.astro';
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from '@/components/ui/card';
+import { Form, FormField, FormLabel, FormInput } from '@/components/ui/form';
+
+const currentAdmin = Astro.locals.admin;
+
+const createResult = Astro.getActionResult(actions.auth.createAdmin);
+const revokeResult = Astro.getActionResult(actions.auth.revokeAdminSession);
+
+const admins = await db
+  .select({
+    id: adminTable.id,
+    name: adminTable.name,
+    email: adminTable.email,
+    role: adminTable.role,
+    isActive: adminTable.isActive,
+    sessionVersion: adminTable.sessionVersion,
+    createdAt: adminTable.createdAt,
+  })
+  .from(adminTable)
+  .orderBy(asc(adminTable.id));
+---
+
+<AstroMainLayout title="Attend - Admins" noindex={true}>
+  <AdminLayout>
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-3 items-start p-5">
+      <Card class="xl:col-span-2">
+        <CardHeader>
+          <CardTitle>Administrator Accounts ({admins.length})</CardTitle>
+          <CardDescription>
+            Revoking sessions increments the account's session version and immediately logs out all
+            active devices.
+          </CardDescription>
+        </CardHeader>
+
+        {revokeResult?.error && (
+          <div class="mx-6 mb-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+            {revokeResult.error.message}
+          </div>
+        )}
+
+        <CardContent>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="border-b border-border text-xs text-muted-foreground font-normal">
+                <tr>
+                  <th class="py-3 pr-4">Admin</th>
+                  <th class="py-3 px-4">Role</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4">Session Ver.</th>
+                  <th class="py-3 pl-4 text-right">Actions</th>
+                </tr>
+              </thead>
+
+              <tbody class="divide-y divide-border">
+                {admins.map((admin) => {
+                  const isSelf = admin.id === currentAdmin?.id;
+
+                  return (
+                    <tr>
+                      <td class="py-3.5 pr-4">
+                        <div class="font-medium text-foreground">
+                          {admin.name}
+                          {isSelf && (
+                            <span class="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-medium text-indigo-700">
+                              You
+                            </span>
+                          )}
+                        </div>
+                        <div class="text-xs text-muted-foreground">{admin.email}</div>
+                      </td>
+
+                      <td class="py-3.5 px-4">
+                        <span class="rounded-md bg-muted px-2 py-1 text-xs font-medium text-foreground">
+                          {admin.role}
+                        </span>
+                      </td>
+
+                      <td class="py-3.5 px-4">
+                        {admin.isActive ? (
+                          <span class="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                            Active
+                          </span>
+                        ) : (
+                          <span class="inline-flex items-center rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
+                            Disabled
+                          </span>
+                        )}
+                      </td>
+
+                      <td class="py-3.5 px-4 text-muted-foreground">v{admin.sessionVersion}</td>
+
+                      <td class="py-3.5 pl-4 text-right">
+                        <div class="inline-flex items-center gap-2">
+                          <!-- Force-revoke all active cookies for this admin -->
+                          <form method="POST" action={actions.auth.revokeAdminSession}>
+                            <input type="hidden" name="targetAdminId" value={admin.id} />
+                            <Button type="submit" variant="outline" size="sm">
+                              Revoke Sessions
+                            </Button>
+                          </form>
+
+                          <!-- Enable / Disable account (cannot disable yourself) -->
+                          {!isSelf && (
+                            <form method="POST" action={actions.auth.revokeAdminSession}>
+                              <input type="hidden" name="targetAdminId" value={admin.id} />
+                              <input
+                                type="hidden"
+                                name="isActive"
+                                value={admin.isActive ? 'false' : 'true'}
+                              />
+                              <Button
+                                type="submit"
+                                variant={admin.isActive ? 'destructive' : 'secondary'}
+                                size="sm"
+                              >
+                                {admin.isActive ? 'Disable' : 'Enable'}
+                              </Button>
+                            </form>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card class="xl:col-span-1">
+        <CardHeader>
+          <CardTitle>Add New Admin</CardTitle>
+          <CardDescription>
+            Create an administrator account for HR or operations staff.
+          </CardDescription>
+        </CardHeader>
+
+        {createResult?.error && (
+          <div class="mx-6 mb-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+            {createResult.error.message}
+          </div>
+        )}
+
+        {createResult?.data?.success && (
+          <div class="mx-6 mb-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+            Admin account created for {createResult.data.admin.email}.
+          </div>
+        )}
+
+        <CardContent>
+          <Form id="createAdminForm" method="POST" action={actions.auth.createAdmin}>
+            <FormField>
+              <FormLabel for="name">Full Name</FormLabel>
+              <FormInput
+                id="name"
+                name="name"
+                type="text"
+                placeholder="Jane Doe"
+                required
+                minlength={2}
+              />
+            </FormField>
+
+            <FormField>
+              <FormLabel for="email">Email Address</FormLabel>
+              <FormInput
+                id="email"
+                name="email"
+                type="email"
+                placeholder="jane@company.com"
+                required
+              />
+            </FormField>
+
+            <FormField>
+              <FormLabel for="password">Initial Password</FormLabel>
+              <FormInput
+                id="password"
+                name="password"
+                type="password"
+                placeholder="At least 8 characters"
+                required
+                minlength={8}
+                autocomplete="new-password"
+              />
+            </FormField>
+
+            <FormField>
+              <FormLabel for="role">Role</FormLabel>
+              <select
+                id="role"
+                name="role"
+                class="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              >
+                <option value="ADMIN">ADMIN (Standard Operations)</option>
+                <option value="SUPER_ADMIN">SUPER_ADMIN (Full Access)</option>
+              </select>
+            </FormField>
+          </Form>
+        </CardContent>
+
+        <CardFooter>
+          <Button type="submit" form="createAdminForm" class="w-full">
+            Create Admin
+          </Button>
+        </CardFooter>
+      </Card>
+    </div>
+  </AdminLayout>
+</AstroMainLayout>
