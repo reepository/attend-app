@@ -1,0 +1,40 @@
+---
+import { actions } from 'astro:actions';
+import { LogOutIcon } from '@lucide/astro';
+
+import Button from '@/components/ui/button.astro';
+---
+
+<form method="POST" action={actions.auth.logoutAdmin} class="logout-form inline-flex">
+  <Button type="submit" variant="ghost" size="icon" aria-label="Log out" title="Log out">
+    <LogOutIcon class="size-4 stroke-2.5 shrink-0" />
+  </Button>
+</form>
+
+<script>
+  import { actions } from 'astro:actions';
+
+  const initLogoutForms = () => {
+    document.querySelectorAll<HTMLFormElement>('.logout-form').forEach((form) => {
+      if (form.hasAttribute('data-bound')) return;
+      form.setAttribute('data-bound', 'true');
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const button = form.querySelector('button');
+        if (button) button.disabled = true;
+
+        const { error } = await actions.auth.logoutAdmin(new FormData(form));
+
+        if (!error) {
+          window.location.assign('/login');
+        } else if (button) {
+          button.disabled = false;
+        }
+      });
+    });
+  };
+
+  initLogoutForms();
+  document.addEventListener('astro:page-load', initLogoutForms);
+</script>

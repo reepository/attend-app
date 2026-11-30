@@ -1,3 +1,21 @@
+---
+import { ChevronRight } from '@lucide/astro';
+
+const currentPage = Astro.url.pathname.split('/')[2] || 'dashboard';
+---
+
 <section>
-  <p class="text-foreground">Appbar</p>
+  <p class="text-foreground capitalize flex items-center gap-2 text-2xl" id="bread-crumbs">
+    {currentPage}
+  </p>
 </section>
+
+<script>
+  document.addEventListener('astro:page-load', () => {
+    const breadCrumbsEl = document.getElementById('bread-crumbs');
+    if (!breadCrumbsEl) return;
+
+    const currentPage = window.location.pathname.split('/')[2] || 'dashboard';
+    breadCrumbsEl.textContent = currentPage;
+  });
+</script>

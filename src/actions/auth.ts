@@ -174,6 +174,7 @@ export const authActions = {
       const rawToken = context.cookies.get(SESSION_COOKIE_NAME)?.value;
       if (rawToken) await deleteAdminSession(rawToken);
       context.cookies.delete(SESSION_COOKIE_NAME, { path: '/' });
+      context.locals.admin = null;
       return { success: true };
     },
   }),

@@ -1,6 +1,5 @@
 ---
 import '@/styles/global.css';
-import { ClientRouter } from 'astro:transitions';
 
 export interface Props {
   title?: string;
@@ -73,7 +72,6 @@ const robotsPolicy = noindex
     <meta name="twitter:image" content={resolvedOgImage} />
 
     <!-- Named slot for page-specific head elements (preload, JSON-LD, custom scripts) -->
-    <ClientRouter />
     <slot name="head" />
   </head>
   <body>

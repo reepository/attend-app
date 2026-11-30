@@ -2,8 +2,6 @@
 import { cn } from '@/lib/utils';
 import { Image } from 'astro:assets';
 
-import Button, { buttonVariants } from './ui/button.astro';
-
 import {
   Grid2x2Icon,
   UsersIcon,
@@ -14,6 +12,9 @@ import {
   PanelLeftIcon,
   type AstroComponent,
 } from '@lucide/astro';
+
+import Button, { buttonVariants } from './ui/button.astro';
+import LogoutButton from './logout-button.astro';
 
 import logoColor from '@/assets/logo-color.png';
 
@@ -34,21 +35,30 @@ const NAVIGATIONS: { groupName: string; nav: Nav[] }[] = [
 ];
 
 const currentPath = Astro.url.pathname.replace(/\/$/, '') || '/';
-const activeLinkClass = cn(buttonVariants({ variant: 'secondary' }), 'justify-start w-full px-3');
-const inactiveLinkClass = cn(buttonVariants({ variant: 'ghost' }), 'justify-start w-full px-3');
+const activeLinkClass = cn(
+  buttonVariants({ variant: 'secondary' }),
+  'bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/80! justify-start w-full px-3'
+);
+const inactiveLinkClass = cn(
+  buttonVariants({ variant: 'ghost' }),
+  'justify-start w-full px-3 hover:bg-sidebar-accent! text-sidebar-accent-foreground'
+);
+
+const currentAdmin = Astro.locals.admin;
+const isInitiallyCollapsed = Astro.cookies.get('sidebar-state')?.value === 'closed';
 ---
 
 <aside
   id="sidebar"
-  transition:persist
+  data-collapsed={isInitiallyCollapsed ? 'true' : undefined}
   data-active-class={activeLinkClass}
   data-inactive-class={inactiveLinkClass}
-  class="group w-70 data-[collapsed=true]:w-17 rounded-xl bg-card border border-border flex flex-col justify-between shrink-0 transition-[width] duration-200 ease-in-out overflow-hidden"
+  class="group w-70 data-[collapsed=true]:w-17.25 rounded-xl bg-card border border-border flex flex-col justify-between shrink-0 transition-[width] duration-200 ease-in-out overflow-hidden"
 >
   <div>
     <header class="p-5 flex items-center justify-between gap-6 group-data-[collapsed=true]:justify-center border-b border-border">
       <div class="flex items-baseline gap-1 overflow-hidden group-data-[collapsed=true]:hidden">
-        <Image src={logoColor} width={24} height={24} alt="Logo" class="shrink-0" />
+        <Image loading="eager" src={logoColor} width={24} height={24} alt="Logo" class="shrink-0" />
         <span class="font-semibold text-indigo-900 dark:text-indigo-300 text-lg text-nowrap">
           Attend.
         </span>
@@ -74,7 +84,7 @@ const inactiveLinkClass = cn(buttonVariants({ variant: 'ghost' }), 'justify-star
                 {group.groupName}
               </span>
 
-              <ul class="space-y-1">
+              <ul>
                 {group.nav.map((item) => {
                   const isActive =
                     item.to === '/admin'
@@ -105,55 +115,43 @@ const inactiveLinkClass = cn(buttonVariants({ variant: 'ghost' }), 'justify-star
     </section>
   </div>
 
-  <footer class="p-5 border-t border-border"></footer>
+  <footer class="p-5 px-3 pl-3.75 border-t border-border flex justify-between gap-6 w-full bg-accent/30">
+    <div class="flex items-center gap-3">
+      <span class="upppercase text-sm bg-muted text-muted-foreground border border-border rounded-full size-9 shrink-0 grid place-items-center">
+        {currentAdmin?.name?.charAt(0)}
+      </span>
+
+      <div class="group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out">
+        <p class="text-sm text-foreground line-clamp-1 font-medium">{currentAdmin?.name}</p>
+        <p class="text-xs text-muted-foreground line-clamp-1">{currentAdmin?.email}</p>
+      </div>
+    </div>
+
+    <div class="group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out">
+      <LogoutButton />
+    </div>
+  </footer>
 </aside>
 
 <script>
-  const SIDEBAR_STORAGE_KEY = 'sidebar-state';
+  const SIDEBAR_COOKIE_KEY = 'sidebar-state';
 
-  const initSidebar = () => {
-    const sideBarEl = document.getElementById('sidebar');
-    const toggleBtns = document.querySelectorAll<HTMLElement>('.sidebar-toggle-btn');
-    if (!sideBarEl) return;
+  const sideBarEl = document.getElementById('sidebar');
+  const toggleBtns = document.querySelectorAll<HTMLElement>('.sidebar-toggle-btn');
 
-    const setCollapsed = (collapsed: boolean) => {
-      if (collapsed) {
+  toggleBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!sideBarEl) return;
+      const willCollapse = sideBarEl.getAttribute('data-collapsed') !== 'true';
+
+      if (willCollapse) {
         sideBarEl.setAttribute('data-collapsed', 'true');
       } else {
         sideBarEl.removeAttribute('data-collapsed');
       }
-      localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? 'closed' : 'open');
-    };
 
-    // Restore saved state from URL param or localStorage
-    const urlParam = new URL(window.location.href).searchParams.get('sidebar');
-    const savedState = urlParam ?? localStorage.getItem(SIDEBAR_STORAGE_KEY);
-    setCollapsed(savedState === 'closed');
-
-    // Bind toggle listener once on each toggle button
-    toggleBtns.forEach((btn) => {
-      if (!btn.hasAttribute('data-bound')) {
-        btn.setAttribute('data-bound', 'true');
-        btn.addEventListener('click', () => {
-          const isCurrentlyCollapsed = sideBarEl.getAttribute('data-collapsed') === 'true';
-          setCollapsed(!isCurrentlyCollapsed);
-        });
-      }
+      const value = willCollapse ? 'closed' : 'open';
+      document.cookie = `${SIDEBAR_COOKIE_KEY}=${value}; path=/; max-age=31536000; SameSite=Lax`;
     });
-
-    // Update active link styles after every ClientRouter navigation
-    const currentPath = window.location.pathname.replace(/\/$/, '') || '/';
-    const activeClass = sideBarEl.dataset.activeClass ?? '';
-    const inactiveClass = sideBarEl.dataset.inactiveClass ?? '';
-
-    sideBarEl.querySelectorAll<HTMLAnchorElement>('a[data-nav-link]').forEach((link) => {
-      const targetPath = link.getAttribute('href') ?? '';
-      const isActive =
-        targetPath === '/admin' ? currentPath === '/admin' : currentPath.startsWith(targetPath);
-
-      link.className = isActive ? activeClass : inactiveClass;
-    });
-  };
-
-  document.addEventListener('astro:page-load', initSidebar);
+  });
 </script>

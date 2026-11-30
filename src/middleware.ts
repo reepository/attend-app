@@ -33,6 +33,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   //   run the page/endpoint and attach security headers to the response
   const response = await next();
+
+  //   if an action (e.g. logoutAdmin) cleared locals.admin during the request, redirect immediately
+  if (isProtectedAdminRoute && !locals.admin) {
+    return redirect('/login');
+  }
+
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   response.headers.set('Permissions-Policy', 'camera=(self), geolocation=(self)');
