@@ -26,12 +26,14 @@ import { Form, FormField, FormLabel, FormInput } from '@/components/ui/form';
 const createShiftResult = Astro.getActionResult(actions.shifts.createShiftTemplate);
 const archiveShiftResult = Astro.getActionResult(actions.shifts.toggleArchiveShiftTemplate);
 const assignResult = Astro.getActionResult(actions.shifts.assignEmployeeShift);
+const assignBulkResult = Astro.getActionResult(actions.shifts.assignEmployeeShiftsBulk);
 const deleteAssignResult = Astro.getActionResult(actions.shifts.deleteEmployeeShift);
 
 const actionError =
   createShiftResult?.error ||
   archiveShiftResult?.error ||
   assignResult?.error ||
+  assignBulkResult?.error ||
   deleteAssignResult?.error;
 
 const todayStr = formatBusinessDate();
@@ -94,6 +96,16 @@ const assignedShifts = await db
         <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
           Assigned {assignResult.data.employeeName} to {assignResult.data.shiftName} on{' '}
           {assignResult.data.assignment.shiftDate}.
+        </div>
+      )}
+
+      {assignBulkResult?.data?.success && (
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+          Assigned {assignBulkResult.data.shiftName}: {assignBulkResult.data.createdCount} shift(s)
+          created across {assignBulkResult.data.employeeCount} employee(s) and{' '}
+          {assignBulkResult.data.dayCount} day(s)
+          {assignBulkResult.data.skippedCount > 0 &&
+            ` (${assignBulkResult.data.skippedCount} already assigned, skipped)`}.
         </div>
       )}
 
@@ -193,34 +205,63 @@ const assignedShifts = await db
           </CardContent>
         </Card>
 
-        <!-- Right: Assign Shift to Employee -->
+        <!-- Right: Assign Shift to Employees (Single Date or Date Range) -->
         <Card class="xl:col-span-1">
           <CardHeader>
             <CardTitle>Assign Shift</CardTitle>
             <CardDescription>
-              Schedule an employee for a shift on a specific date.
+              Schedule all or selected employees for a single date or a date range.
             </CardDescription>
           </CardHeader>
 
           <CardContent>
-            <Form id="assignShiftForm" method="POST" action={actions.shifts.assignEmployeeShift}>
+            <Form id="assignShiftForm" method="POST" action={actions.shifts.assignEmployeeShiftsBulk}>
               <FormField>
-                <FormLabel for="employeeId">Employee</FormLabel>
-                <select
-                  id="employeeId"
-                  name="employeeId"
-                  required
-                  class="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                <FormLabel>Employees</FormLabel>
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                  <label class="flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-xs font-medium text-foreground cursor-pointer">
+                    <input
+                      type="radio"
+                      name="targetMode"
+                      value="SELECTED"
+                      checked
+                      class="target-mode-radio"
+                    />
+                    <span>Selected</span>
+                  </label>
+                  <label class="flex items-center gap-2 rounded-md border border-input bg-background px-3 py-2 text-xs font-medium text-foreground cursor-pointer">
+                    <input
+                      type="radio"
+                      name="targetMode"
+                      value="ALL"
+                      class="target-mode-radio"
+                    />
+                    <span>All Active ({activeEmployees.length})</span>
+                  </label>
+                </div>
+
+                <div
+                  id="employeePickerBox"
+                  class="mt-2 max-h-40 overflow-y-auto rounded-md border border-input bg-background p-2 space-y-1.5"
                 >
-                  <option value="" disabled selected>
-                    Select an employee...
-                  </option>
-                  {activeEmployees.map((emp) => (
-                    <option value={emp.id}>
-                      {emp.name} ({emp.employeeCode})
-                    </option>
-                  ))}
-                </select>
+                  {activeEmployees.length === 0 ? (
+                    <p class="text-xs text-muted-foreground px-1 py-2">No active employees.</p>
+                  ) : (
+                    activeEmployees.map((emp) => (
+                      <label class="flex items-center gap-2 rounded px-1.5 py-1 text-xs text-foreground hover:bg-muted cursor-pointer">
+                        <input
+                          type="checkbox"
+                          name="employeeIds"
+                          value={emp.id}
+                          class="size-3.5 rounded border-input"
+                        />
+                        <span class="truncate">
+                          {emp.name} <span class="text-muted-foreground">({emp.employeeCode})</span>
+                        </span>
+                      </label>
+                    ))
+                  )}
+                </div>
               </FormField>
 
               <FormField>
@@ -229,7 +270,7 @@ const assignedShifts = await db
                   id="shiftId"
                   name="shiftId"
                   required
-                  class="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  class="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-ring"
                 >
                   {activeShifts.map((shift) => (
                     <option value={shift.id}>
@@ -239,16 +280,30 @@ const assignedShifts = await db
                 </select>
               </FormField>
 
-              <FormField>
-                <FormLabel for="shiftDate">Shift Date ({businessTz})</FormLabel>
-                <FormInput
-                  id="shiftDate"
-                  name="shiftDate"
-                  type="date"
-                  value={todayStr}
-                  required
-                />
-              </FormField>
+              <div class="grid grid-cols-2 gap-3">
+                <FormField>
+                  <FormLabel for="startDate">From Date ({businessTz})</FormLabel>
+                  <FormInput
+                    id="startDate"
+                    name="startDate"
+                    type="date"
+                    value={todayStr}
+                    class="[color-scheme:light] dark:[color-scheme:dark]"
+                    required
+                  />
+                </FormField>
+
+                <FormField>
+                  <FormLabel for="endDate">To Date (Optional)</FormLabel>
+                  <FormInput
+                    id="endDate"
+                    name="endDate"
+                    type="date"
+                    value={todayStr}
+                    class="[color-scheme:light] dark:[color-scheme:dark]"
+                  />
+                </FormField>
+              </div>
 
               <FormField>
                 <label class="flex items-center gap-2.5 text-sm text-foreground cursor-pointer pt-1">
@@ -268,7 +323,7 @@ const assignedShifts = await db
 
           <CardFooter>
             <Button type="submit" form="assignShiftForm" class="w-full">
-              Assign Shift
+              Assign Shift(s)
             </Button>
           </CardFooter>
         </Card>
@@ -437,3 +492,23 @@ const assignedShifts = await db
     </div>
   </AdminLayout>
 </AstroMainLayout>
+
+<script>
+  const initShiftPicker = () => {
+    const pickerBox = document.getElementById('employeePickerBox');
+    const radios = document.querySelectorAll<HTMLInputElement>('.target-mode-radio');
+    if (!pickerBox || radios.length === 0) return;
+
+    const syncVisibility = () => {
+      const selectedMode =
+        document.querySelector<HTMLInputElement>('.target-mode-radio:checked')?.value ?? 'SELECTED';
+      pickerBox.classList.toggle('hidden', selectedMode === 'ALL');
+    };
+
+    radios.forEach((radio) => radio.addEventListener('change', syncVisibility));
+    syncVisibility();
+  };
+
+  initShiftPicker();
+  document.addEventListener('astro:page-load', initShiftPicker);
+</script>

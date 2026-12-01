@@ -5,6 +5,7 @@ import { employeeTable } from '@/db/schema';
 import AstroMainLayout from '@/components/shared/layout.astro';
 import AttendanceScanner from '@/components/islands/AttendanceScanner.astro';
 import { getEffectiveOfficeSettings } from '@/lib/settings';
+import { getBusinessTimezone, getEmployeeCurrentStatus } from '@/lib/shifts';
 
 const { token } = Astro.params;
 
@@ -23,6 +24,19 @@ const [employee] = token
   : [];
 
 const settings = employee?.isActive ? await getEffectiveOfficeSettings() : null;
+const currentStatus = employee?.isActive
+  ? await getEmployeeCurrentStatus(employee.id)
+  : null;
+const businessTz = getBusinessTimezone();
+
+const formatLocalTime = (d?: Date | null) =>
+  d
+    ? d.toLocaleTimeString('en-GB', {
+        timeZone: businessTz,
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : '';
 ---
 
 <AstroMainLayout title="Employee Check-In" noindex={true}>
@@ -48,6 +62,20 @@ const settings = employee?.isActive ? await getEffectiveOfficeSettings() : null;
         allowOffsite={employee.allowOffsite}
         audioMode={settings.audioMode}
         audioVolume={settings.audioVolume}
+        initialStatus={
+          currentStatus
+            ? {
+                state: currentStatus.state,
+                shiftName: currentStatus.shiftName,
+                clockInTime: formatLocalTime(currentStatus.clockInAt),
+                clockOutTime: formatLocalTime(currentStatus.clockOutAt),
+                shiftWindow:
+                  currentStatus.startAtUTC && currentStatus.endAtUTC
+                    ? `${formatLocalTime(currentStatus.startAtUTC)} – ${formatLocalTime(currentStatus.endAtUTC)}`
+                    : undefined,
+              }
+            : undefined
+        }
       />
     )}
   </main>

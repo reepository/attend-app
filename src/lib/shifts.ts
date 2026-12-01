@@ -356,3 +356,126 @@ export const resolveAndRecordPunch = async (
   };
 };
 
+export interface EmployeeCurrentStatus {
+  state: 'CLOCKED_IN' | 'CLOCKED_OUT' | 'NOT_CLOCKED_IN' | 'NO_ACTIVE_SHIFT';
+  shiftName?: string;
+  clockInAt?: Date | null;
+  clockOutAt?: Date | null;
+  startAtUTC?: Date;
+  endAtUTC?: Date;
+}
+
+/**
+ * Returns the employee's current attendance status for Personal Check-In UI display.
+ */
+export const getEmployeeCurrentStatus = async (
+  employeeId: number,
+  now: Date = new Date()
+): Promise<EmployeeCurrentStatus> => {
+  const earlyWindowMs = getCheckinEarlyMinutes() * 60 * 1000;
+  const lateWindowMs = getCheckoutLateMinutes() * 60 * 1000;
+
+  // 1. Check for an active CLOCKED_IN session
+  const openLogs = await db
+    .select({
+      log: attendanceLogsTable,
+      shiftName: shiftsTable.name,
+    })
+    .from(attendanceLogsTable)
+    .innerJoin(
+      employeeShiftsTable,
+      eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id)
+    )
+    .innerJoin(shiftsTable, eq(employeeShiftsTable.shiftId, shiftsTable.id))
+    .where(
+      and(
+        eq(attendanceLogsTable.employeeId, employeeId),
+        eq(attendanceLogsTable.status, 'CLOCKED_IN')
+      )
+    )
+    .orderBy(asc(attendanceLogsTable.scheduledStartUTC));
+
+  for (const row of openLogs) {
+    const checkoutDeadline = new Date(
+      row.log.scheduledEndUTC.getTime() + lateWindowMs
+    );
+    if (now <= checkoutDeadline) {
+      return {
+        state: 'CLOCKED_IN',
+        shiftName: row.shiftName,
+        clockInAt: row.log.clockInAt,
+        startAtUTC: row.log.scheduledStartUTC,
+        endAtUTC: row.log.scheduledEndUTC,
+      };
+    }
+  }
+
+  // 2. Check shifts whose window covers `now`
+  const latestStartBound = new Date(now.getTime() + earlyWindowMs);
+  const candidateShifts = await db
+    .select({
+      assignment: employeeShiftsTable,
+      shift: shiftsTable,
+      existingLog: attendanceLogsTable,
+    })
+    .from(employeeShiftsTable)
+    .innerJoin(shiftsTable, eq(employeeShiftsTable.shiftId, shiftsTable.id))
+    .leftJoin(
+      attendanceLogsTable,
+      eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id)
+    )
+    .where(
+      and(
+        eq(employeeShiftsTable.employeeId, employeeId),
+        lte(employeeShiftsTable.startAtUTC, latestStartBound),
+        gt(employeeShiftsTable.endAtUTC, now)
+      )
+    )
+    .orderBy(asc(employeeShiftsTable.startAtUTC));
+
+  for (const row of candidateShifts) {
+    if (!row.existingLog) {
+      return {
+        state: 'NOT_CLOCKED_IN',
+        shiftName: row.shift.name,
+        startAtUTC: row.assignment.startAtUTC,
+        endAtUTC: row.assignment.endAtUTC,
+      };
+    }
+  }
+
+  // 3. Check if employee completed a shift today
+  const todayStr = formatBusinessDate(now);
+  const todayLogs = await db
+    .select({
+      log: attendanceLogsTable,
+      shiftName: shiftsTable.name,
+    })
+    .from(employeeShiftsTable)
+    .innerJoin(shiftsTable, eq(employeeShiftsTable.shiftId, shiftsTable.id))
+    .innerJoin(
+      attendanceLogsTable,
+      eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id)
+    )
+    .where(
+      and(
+        eq(employeeShiftsTable.employeeId, employeeId),
+        eq(employeeShiftsTable.shiftDate, todayStr),
+        eq(attendanceLogsTable.status, 'CLOCKED_OUT')
+      )
+    )
+    .orderBy(asc(employeeShiftsTable.startAtUTC));
+
+  if (todayLogs.length > 0) {
+    const latest = todayLogs[todayLogs.length - 1];
+    return {
+      state: 'CLOCKED_OUT',
+      shiftName: latest.shiftName,
+      clockInAt: latest.log.clockInAt,
+      clockOutAt: latest.log.clockOutAt,
+    };
+  }
+
+  return { state: 'NO_ACTIVE_SHIFT' };
+};
+

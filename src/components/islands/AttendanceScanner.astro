@@ -14,9 +14,23 @@ interface Props {
   allowOffsite?: boolean;
   audioMode: AudioMode;
   audioVolume: number;
+  initialStatus?: {
+    state: 'CLOCKED_IN' | 'CLOCKED_OUT' | 'NOT_CLOCKED_IN' | 'NO_ACTIVE_SHIFT';
+    shiftName?: string;
+    clockInTime?: string;
+    clockOutTime?: string;
+    shiftWindow?: string;
+  };
 }
 
 const props = Astro.props;
+const initState = props.initialStatus?.state;
+const scanButtonLabel =
+  initState === 'CLOCKED_IN'
+    ? 'Verify Face & Clock Out'
+    : initState === 'NOT_CLOCKED_IN'
+      ? 'Verify Face & Clock In'
+      : 'Verify Face & Clock In / Out';
 ---
 
 <div
@@ -46,12 +60,57 @@ const props = Astro.props;
       <button
         type="button"
         id="toggleMuteBtn"
-        class="cursor-pointer rounded-lg border border-input bg-background px-3 py-1.5 text-xs font-medium hover:bg-accent"
+        class="cursor-pointer rounded-lg border border-input bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-accent"
       >
         Sound: On
       </button>
     </div>
   </div>
+
+  <!-- Current Attendance Status (Personal Mode) -->
+  {props.initialStatus && (
+    <div
+      id="attendanceStatusCard"
+      class:list={[
+        'rounded-xl border px-4 py-3 text-sm flex items-center justify-between gap-3',
+        initState === 'CLOCKED_IN'
+          ? 'border-indigo-200 bg-indigo-50 text-indigo-900'
+          : initState === 'CLOCKED_OUT'
+            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            : initState === 'NOT_CLOCKED_IN'
+              ? 'border-border bg-card text-foreground'
+              : 'border-amber-200 bg-amber-50 text-amber-900',
+      ]}
+    >
+      <span id="attendanceStatusText" class="font-medium">
+        {initState === 'CLOCKED_IN' &&
+          `Already Clocked In • ${props.initialStatus.shiftName} (at ${props.initialStatus.clockInTime})`}
+        {initState === 'CLOCKED_OUT' &&
+          `Already Clocked Out • ${props.initialStatus.shiftName} (In: ${props.initialStatus.clockInTime} • Out: ${props.initialStatus.clockOutTime})`}
+        {initState === 'NOT_CLOCKED_IN' &&
+          `Not Clocked In Yet • ${props.initialStatus.shiftName} (${props.initialStatus.shiftWindow})`}
+        {initState === 'NO_ACTIVE_SHIFT' && 'No active shift assigned right now.'}
+      </span>
+      <span
+        id="attendanceStatusBadge"
+        class:list={[
+          'rounded-full px-2.5 py-0.5 text-xs font-semibold shrink-0',
+          initState === 'CLOCKED_IN'
+            ? 'bg-indigo-600 text-white'
+            : initState === 'CLOCKED_OUT'
+              ? 'bg-emerald-600 text-white'
+              : initState === 'NOT_CLOCKED_IN'
+                ? 'bg-slate-200 text-slate-800'
+                : 'bg-amber-200 text-amber-900',
+        ]}
+      >
+        {initState === 'CLOCKED_IN' && 'Clocked In'}
+        {initState === 'CLOCKED_OUT' && 'Completed'}
+        {initState === 'NOT_CLOCKED_IN' && 'Not Checked In'}
+        {initState === 'NO_ACTIVE_SHIFT' && 'No Shift'}
+      </span>
+    </div>
+  )}
 
   <!-- Live Location / Geofence Status Pill -->
   <div
@@ -75,6 +134,11 @@ const props = Astro.props;
       muted
       class="h-full w-full object-cover -scale-x-100"
     ></video>
+
+    <canvas
+      id="scannerOverlayCanvas"
+      class="pointer-events-none absolute inset-0 h-full w-full object-cover -scale-x-100"
+    ></canvas>
 
     <div class="absolute inset-x-4 bottom-4 flex items-center justify-between gap-3 rounded-xl bg-black/75 px-4 py-2.5 text-white backdrop-blur-sm">
       <span id="scannerPrompt" class="text-sm font-medium">
@@ -108,7 +172,7 @@ const props = Astro.props;
       disabled
       class="cursor-pointer rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
     >
-      Verify Face & Clock In / Out
+      {scanButtonLabel}
     </button>
   </div>
 </div>
@@ -139,6 +203,7 @@ const props = Astro.props;
     const audioVolume = Number(root.dataset.audioVolume || '0.8');
 
     const videoEl = document.getElementById('scannerVideo') as HTMLVideoElement | null;
+    const overlayCanvas = document.getElementById('scannerOverlayCanvas') as HTMLCanvasElement | null;
     const gpsStatusText = document.getElementById('gpsStatusText');
     const gpsBadge = document.getElementById('gpsBadge');
     const scannerPrompt = document.getElementById('scannerPrompt');
@@ -154,6 +219,7 @@ const props = Astro.props;
     let humanInstance: Human | null = null;
     let mediaStream: MediaStream | null = null;
     let isScanning = false;
+    let overlayRafId: number | null = null;
 
     const refreshMuteUI = () => {
       const muted = getLocalMuteState();
@@ -265,8 +331,59 @@ const props = Astro.props;
           gesture: { enabled: false },
         });
         await humanInstance.load();
+
+        // Configure 3D wireframe mesh & matrix overlay style
+        humanInstance.draw.options.color = 'rgba(99, 102, 241, 0.85)';
+        humanInstance.draw.options.lineWidth = 1;
+        humanInstance.draw.options.pointSize = 1.5;
+        humanInstance.draw.options.drawBoxes = true;
+        humanInstance.draw.options.drawLabels = false;
+        humanInstance.draw.options.drawPoints = true;
+        humanInstance.draw.options.drawPolygons = true;
+        humanInstance.draw.options.fillPolygons = false;
+        humanInstance.draw.options.useCurves = false;
       }
       return humanInstance;
+    };
+
+    const startMeshOverlayLoop = () => {
+      if (overlayRafId !== null) cancelAnimationFrame(overlayRafId);
+
+      const renderFrame = async () => {
+        if (!mediaStream || !videoEl || !overlayCanvas) return;
+
+        if (!isScanning && videoEl.readyState >= 2) {
+          if (
+            overlayCanvas.width !== videoEl.videoWidth ||
+            overlayCanvas.height !== videoEl.videoHeight
+          ) {
+            overlayCanvas.width = videoEl.videoWidth || 640;
+            overlayCanvas.height = videoEl.videoHeight || 480;
+          }
+
+          try {
+            const human = await getHuman();
+            // Skip heavy embedding extraction during live preview; keep detector + 3D mesh fast
+            const result = await human.detect(videoEl, {
+              face: { description: { enabled: false } },
+            });
+
+            const ctx = overlayCanvas.getContext('2d');
+            if (ctx) {
+              ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+              if (result.face && result.face.length > 0) {
+                await human.draw.face(overlayCanvas, result.face);
+              }
+            }
+          } catch {
+            // Ignore transient frame errors
+          }
+        }
+
+        overlayRafId = requestAnimationFrame(renderFrame);
+      };
+
+      overlayRafId = requestAnimationFrame(renderFrame);
     };
 
     startBtn?.addEventListener('click', async () => {
@@ -288,6 +405,7 @@ const props = Astro.props;
           videoEl.srcObject = stream;
           await videoEl.play();
         }
+        startMeshOverlayLoop();
         if (scannerPrompt) {
           scannerPrompt.textContent = 'Camera ready. Click "Verify Face & Clock In / Out".';
         }
@@ -321,9 +439,13 @@ const props = Astro.props;
           scannerPrompt.textContent = 'Hold steady & blink or turn slightly...';
         }
 
-        const frame1 = await human.detect(videoEl);
+        const frame1 = await human.detect(videoEl, {
+          face: { description: { enabled: false } },
+        });
         await new Promise((r) => setTimeout(r, 450));
-        const frame2 = await human.detect(videoEl);
+        const frame2 = await human.detect(videoEl, {
+          face: { description: { enabled: true } },
+        });
 
         if (!frame2.face || frame2.face.length === 0) {
           showResult(
@@ -423,22 +545,68 @@ const props = Astro.props;
 
         const cue = data.cueType as AudioCueType;
         if (data.ok) {
-          const title =
-            'employeeName' in data && data.employeeName
-              ? `${data.employeeName} — ${data.action.replace('_', ' ')}`
-              : data.action;
+          const empName =
+            'employeeName' in data && data.employeeName ? data.employeeName : 'Employee';
+          const serverTime =
+            'timestamp' in data && data.timestamp
+              ? new Date(data.timestamp).toLocaleTimeString('en-GB', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : '';
+
+          const action = 'action' in data ? data.action : undefined;
+          const shiftName = 'shiftName' in data && data.shiftName ? data.shiftName : undefined;
+
+          let title = `${empName}`;
+          let variant: 'success' | 'warning' = 'success';
+
+          if (action === 'CLOCK_IN') {
+            title = `Clock-In Successful — ${empName}${serverTime ? ` (${serverTime})` : ''}`;
+          } else if (action === 'CLOCK_OUT') {
+            title = `Clock-Out Successful — ${empName}${serverTime ? ` (${serverTime})` : ''}`;
+          } else if (action === 'DEBOUNCED') {
+            title = `Already Recorded — ${empName}`;
+            variant = 'warning';
+          }
+
           const distText =
             data.distanceMeters !== null && data.distanceMeters !== undefined
               ? ` • ${data.distanceMeters}m from office`
               : '';
-          showResult('success', title, `${data.message}${distText}`);
+          showResult(variant, title, `${data.message}${distText}`);
+
+          // Update Personal Mode live status card immediately
+          const statusCard = document.getElementById('attendanceStatusCard');
+          const statusText = document.getElementById('attendanceStatusText');
+          const statusBadge = document.getElementById('attendanceStatusBadge');
+          if (statusCard && statusText && statusBadge) {
+            if (action === 'CLOCK_IN') {
+              statusCard.className =
+                'rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm flex items-center justify-between gap-3 text-indigo-900';
+              statusText.textContent = `Already Clocked In • ${shiftName ?? 'Active Shift'} (at ${serverTime})`;
+              statusBadge.className =
+                'rounded-full px-2.5 py-0.5 text-xs font-semibold shrink-0 bg-indigo-600 text-white';
+              statusBadge.textContent = 'Clocked In';
+              if (scanBtn) scanBtn.textContent = 'Verify Face & Clock Out';
+            } else if (action === 'CLOCK_OUT') {
+              statusCard.className =
+                'rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm flex items-center justify-between gap-3 text-emerald-900';
+              statusText.textContent = `Already Clocked Out • ${shiftName ?? 'Shift'} (at ${serverTime})`;
+              statusBadge.className =
+                'rounded-full px-2.5 py-0.5 text-xs font-semibold shrink-0 bg-emerald-600 text-white';
+              statusBadge.textContent = 'Completed';
+              if (scanBtn) scanBtn.textContent = 'Verify Face & Clock In / Out';
+            }
+          }
+
           await playAttendanceCue(cue, {
             mode: audioMode,
             volume: audioVolume,
             spokenMessage: data.message,
           });
         } else {
-          showResult('error', 'Check-In Rejected', data.message);
+          showResult('error', 'Check-In / Check-Out Failed', data.message);
           await playAttendanceCue(cue, {
             mode: audioMode,
             volume: audioVolume,

@@ -1,6 +1,6 @@
 import { ActionError, defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '@/db';
 import { employeeShiftsTable, employeeTable, shiftsTable } from '@/db/schema';
 import { computeShiftUtcBounds } from '@/lib/shifts';
@@ -36,7 +36,7 @@ export const shiftActions = {
       graceLateMinutes: z.coerce.number().int().min(0).max(120).default(5),
       crossesMidnight: z
         .enum(['true', 'false', 'on'])
-        .optional()
+        .nullish()
         .transform((val) => val === 'true' || val === 'on'),
     }),
     handler: async (input, context) => {
@@ -105,7 +105,7 @@ export const shiftActions = {
         .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
       allowOvertime: z
         .enum(['true', 'false', 'on'])
-        .optional()
+        .nullish()
         .transform((val) => val === 'true' || val === 'on'),
       maxOvertimeMinutes: z.coerce.number().int().min(0).max(720).default(180),
     }),
@@ -182,6 +182,147 @@ export const shiftActions = {
         assignment: assigned,
         employeeName: employee.name,
         shiftName: shift.name,
+      };
+    },
+  }),
+
+  /**
+   * 3b. Bulk-assign a Shift Template for a single date or date range to all or selected employees
+   */
+  assignEmployeeShiftsBulk: defineAction({
+    accept: 'form',
+    input: z.object({
+      targetMode: z.enum(['ALL', 'SELECTED']).default('SELECTED'),
+      employeeIds: z.array(z.coerce.number().int().positive()).nullish(),
+      shiftId: z.coerce.number().int().positive(),
+      startDate: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, 'Start date must be YYYY-MM-DD'),
+      endDate: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, 'End date must be YYYY-MM-DD')
+        .nullish(),
+      allowOvertime: z
+        .enum(['true', 'false', 'on'])
+        .nullish()
+        .transform((val) => val === 'true' || val === 'on'),
+      maxOvertimeMinutes: z.coerce.number().int().min(0).max(720).default(180),
+    }),
+    handler: async (input, context) => {
+      requireAdmin(context.locals);
+
+      const effectiveEndDate = input.endDate || input.startDate;
+      if (effectiveEndDate < input.startDate) {
+        throw new ActionError({
+          code: 'BAD_REQUEST',
+          message: 'End date cannot be earlier than start date.',
+        });
+      }
+
+      // Build inclusive list of YYYY-MM-DD dates using UTC calendar arithmetic
+      const [sy, sm, sd] = input.startDate.split('-').map(Number);
+      const [ey, em, ed] = effectiveEndDate.split('-').map(Number);
+      const cursor = new Date(Date.UTC(sy, sm - 1, sd));
+      const endCursor = new Date(Date.UTC(ey, em - 1, ed));
+
+      const dates: string[] = [];
+      const MAX_DAYS = 62;
+      while (cursor.getTime() <= endCursor.getTime()) {
+        dates.push(cursor.toISOString().slice(0, 10));
+        if (dates.length > MAX_DAYS) {
+          throw new ActionError({
+            code: 'BAD_REQUEST',
+            message: `Date range cannot exceed ${MAX_DAYS} days at once.`,
+          });
+        }
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
+      }
+
+      const [shift] = await db
+        .select()
+        .from(shiftsTable)
+        .where(eq(shiftsTable.id, input.shiftId))
+        .limit(1);
+
+      if (!shift || shift.archivedAt) {
+        throw new ActionError({
+          code: 'BAD_REQUEST',
+          message: 'Selected shift template is not found or archived.',
+        });
+      }
+
+      let targetEmployees: { id: number; name: string }[] = [];
+      if (input.targetMode === 'ALL') {
+        targetEmployees = await db
+          .select({ id: employeeTable.id, name: employeeTable.name })
+          .from(employeeTable)
+          .where(and(eq(employeeTable.isActive, true), isNull(employeeTable.archivedAt)));
+      } else {
+        const selectedIds = Array.from(new Set(input.employeeIds ?? []));
+        if (selectedIds.length === 0) {
+          throw new ActionError({
+            code: 'BAD_REQUEST',
+            message: 'Please select at least one employee, or choose All Active Employees.',
+          });
+        }
+
+        targetEmployees = await db
+          .select({ id: employeeTable.id, name: employeeTable.name })
+          .from(employeeTable)
+          .where(
+            and(
+              inArray(employeeTable.id, selectedIds),
+              eq(employeeTable.isActive, true),
+              isNull(employeeTable.archivedAt)
+            )
+          );
+      }
+
+      if (targetEmployees.length === 0) {
+        throw new ActionError({
+          code: 'BAD_REQUEST',
+          message: 'No active employees found for this assignment.',
+        });
+      }
+
+      const rowsToInsert = dates.flatMap((shiftDate) => {
+        const { startAtUTC, endAtUTC } = computeShiftUtcBounds(
+          shiftDate,
+          shift.startTime,
+          shift.endTime,
+          shift.crossesMidnight
+        );
+
+        return targetEmployees.map((emp) => ({
+          employeeId: emp.id,
+          shiftId: shift.id,
+          shiftDate,
+          startAtUTC,
+          endAtUTC,
+          allowOvertime: input.allowOvertime,
+          maxOvertimeMinutes: input.maxOvertimeMinutes,
+        }));
+      });
+
+      const inserted = await db
+        .insert(employeeShiftsTable)
+        .values(rowsToInsert)
+        .onConflictDoNothing({
+          target: [
+            employeeShiftsTable.employeeId,
+            employeeShiftsTable.shiftId,
+            employeeShiftsTable.shiftDate,
+          ],
+        })
+        .returning({ id: employeeShiftsTable.id });
+
+      return {
+        success: true,
+        shiftName: shift.name,
+        employeeCount: targetEmployees.length,
+        dayCount: dates.length,
+        createdCount: inserted.length,
+        skippedCount: rowsToInsert.length - inserted.length,
       };
     },
   }),
