@@ -80,7 +80,7 @@ export const employeeTable = pgTable('employees', {
   employeeCode: text('employee_code').unique().notNull(),
   name: text('name').notNull(),
   personalToken: text('personal_token').unique().notNull(),
-  allowOffsite: boolean('allow_offsite').default(true).notNull(),
+  allowOffsite: boolean('allow_offsite').default(false).notNull(),
   isActive: boolean('is_active').default(true).notNull(),
   archivedAt: timestamp('archived_at'),
   createdAt: timestamp('created_at').defaultNow(),

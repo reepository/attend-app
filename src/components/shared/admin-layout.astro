@@ -1,14 +1,106 @@
 ---
+import { ChevronUpIcon, ChevronDownIcon } from '@lucide/astro';
 import Sidebar from '../sidebar.astro';
 import Appbar from '../appbar.astro';
 ---
 
-<div class="flex-1 flex bg-muted overflow-hidden">
+<div class="h-dvh max-h-dvh flex bg-muted overflow-hidden">
   <Sidebar />
 
-  <div class="flex-1 flex flex-col min-w-0 bg-background">
+  <div class="flex-1 flex flex-col min-w-0 min-h-0 bg-background">
     <Appbar />
 
-    <slot />
+    <!-- Relative wrapper for scroll shadows + directional arrows -->
+    <div
+      id="admin-scroll-wrapper"
+      class="bg-muted/50 relative flex-1 min-h-0 flex flex-col overflow-hidden"
+    >
+      <!-- Top Scroll Shadow & Up Arrow (visible only when scrolled away from start) -->
+      <div
+        id="scroll-top-indicator"
+        data-visible="false"
+        class="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center pt-2 opacity-0 transition-opacity duration-200 data-[visible=true]:opacity-100"
+      >
+        <div class="absolute inset-x-0 top-0 h-12 bg-linear-to-b from-background via-background/75 to-transparent"></div>
+
+        <button
+          id="scroll-up-btn"
+          type="button"
+          aria-label="Scroll up"
+          class="pointer-events-auto relative z-10 flex size-7 cursor-pointer items-center justify-center rounded-full border border-border bg-card/90 text-muted-foreground shadow-sm backdrop-blur-xs transition hover:bg-accent hover:text-foreground active:scale-95"
+        >
+          <ChevronUpIcon class="size-4 stroke-2.5" />
+        </button>
+      </div>
+
+      <!-- Scrollable Slot Container -->
+      <div id="admin-scroll-container" class="flex-1 min-h-0 overflow-y-auto scroll-smooth">
+        <slot />
+      </div>
+
+      <!-- Bottom Scroll Shadow & Down Arrow (visible only when not at the end of scroll) -->
+      <div
+        id="scroll-bottom-indicator"
+        data-visible="false"
+        class="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex justify-center pb-2 opacity-0 transition-opacity duration-200 data-[visible=true]:opacity-100"
+      >
+        <div class="absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-background via-background/75 to-transparent"></div>
+
+        <button
+          id="scroll-down-btn"
+          type="button"
+          aria-label="Scroll down"
+          class="pointer-events-auto relative z-10 flex size-7 cursor-pointer items-center justify-center rounded-full border border-border bg-card/90 text-muted-foreground shadow-sm backdrop-blur-xs transition hover:bg-accent hover:text-foreground active:scale-95"
+        >
+          <ChevronDownIcon class="size-4 stroke-2.5" />
+        </button>
+      </div>
+    </div>
   </div>
 </div>
+
+<script>
+  const initAdminScrollIndicators = () => {
+    const container = document.getElementById('admin-scroll-container');
+    const topIndicator = document.getElementById('scroll-top-indicator');
+    const bottomIndicator = document.getElementById('scroll-bottom-indicator');
+    const upBtn = document.getElementById('scroll-up-btn');
+    const downBtn = document.getElementById('scroll-down-btn');
+
+    if (!container || !topIndicator || !bottomIndicator) return;
+
+    const SCROLL_THRESHOLD = 4; // px tolerance for start/end boundaries
+
+    const updateIndicators = () => {
+      const { scrollTop, scrollHeight, clientHeight } = container;
+      const canScrollUp = scrollTop > SCROLL_THRESHOLD;
+      const canScrollDown = scrollTop + clientHeight < scrollHeight - SCROLL_THRESHOLD;
+
+      topIndicator.setAttribute('data-visible', String(canScrollUp));
+      bottomIndicator.setAttribute('data-visible', String(canScrollDown));
+    };
+
+    container.addEventListener('scroll', updateIndicators, { passive: true });
+    window.addEventListener('resize', updateIndicators, { passive: true });
+
+    const resizeObserver = new ResizeObserver(updateIndicators);
+    resizeObserver.observe(container);
+    if (container.firstElementChild) {
+      resizeObserver.observe(container.firstElementChild);
+    }
+
+    upBtn?.addEventListener('click', () => {
+      container.scrollBy({ top: -Math.max(240, container.clientHeight * 0.6), behavior: 'smooth' });
+    });
+
+    downBtn?.addEventListener('click', () => {
+      container.scrollBy({ top: Math.max(240, container.clientHeight * 0.6), behavior: 'smooth' });
+    });
+
+    // Initial check on mount
+    requestAnimationFrame(updateIndicators);
+  };
+
+  initAdminScrollIndicators();
+  document.addEventListener('astro:page-load', initAdminScrollIndicators);
+</script>

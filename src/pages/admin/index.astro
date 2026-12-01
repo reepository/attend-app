@@ -1,8 +1,201 @@
 ---
+import { asc, count, eq } from 'drizzle-orm';
+import { db } from '@/db';
+import {
+  attendanceLogsTable,
+  employeeShiftsTable,
+  employeeTable,
+  shiftsTable,
+} from '@/db/schema';
+import { formatBusinessDate, getBusinessTimezone } from '@/lib/shifts';
+
 import AstroMainLayout from '@/components/shared/layout.astro';
 import AdminLayout from '@/components/shared/admin-layout.astro';
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from '@/components/ui/card';
+
+const todayStr = formatBusinessDate();
+const businessTz = getBusinessTimezone();
+
+const [{ value: activeEmployeeCount }] = await db
+  .select({ value: count() })
+  .from(employeeTable)
+  .where(eq(employeeTable.isActive, true));
+
+const todayRoster = await db
+  .select({
+    assignmentId: employeeShiftsTable.id,
+    employeeName: employeeTable.name,
+    employeeCode: employeeTable.employeeCode,
+    shiftName: shiftsTable.name,
+    startTime: shiftsTable.startTime,
+    endTime: shiftsTable.endTime,
+    status: attendanceLogsTable.status,
+    punctuality: attendanceLogsTable.punctuality,
+    lateMinutes: attendanceLogsTable.lateMinutes,
+    clockInAt: attendanceLogsTable.clockInAt,
+    clockOutAt: attendanceLogsTable.clockOutAt,
+  })
+  .from(employeeShiftsTable)
+  .innerJoin(employeeTable, eq(employeeShiftsTable.employeeId, employeeTable.id))
+  .innerJoin(shiftsTable, eq(employeeShiftsTable.shiftId, shiftsTable.id))
+  .leftJoin(
+    attendanceLogsTable,
+    eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id)
+  )
+  .where(eq(employeeShiftsTable.shiftDate, todayStr))
+  .orderBy(asc(employeeShiftsTable.startAtUTC));
+
+const clockedInCount = todayRoster.filter(
+  (r) => r.status === 'CLOCKED_IN' || r.status === 'CLOCKED_OUT'
+).length;
+const lateCount = todayRoster.filter((r) => r.punctuality === 'LATE').length;
 ---
 
-<AstroMainLayout title="Attend - Admin Page">
-  <AdminLayout />
+<AstroMainLayout title="Attend - Dashboard" noindex={true}>
+  <AdminLayout>
+    <div class="flex flex-col gap-5 p-5">
+      <!-- Top Stats Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <Card>
+          <CardHeader>
+            <CardDescription>Active Employees</CardDescription>
+            <CardTitle class="text-3xl">{activeEmployeeCount}</CardTitle>
+          </CardHeader>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardDescription>Scheduled Today ({todayStr})</CardDescription>
+            <CardTitle class="text-3xl">{todayRoster.length}</CardTitle>
+          </CardHeader>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardDescription>Present / Clocked In</CardDescription>
+            <CardTitle class="text-3xl text-emerald-600">{clockedInCount}</CardTitle>
+          </CardHeader>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardDescription>Late Arrivals Today</CardDescription>
+            <CardTitle class="text-3xl text-amber-600">{lateCount}</CardTitle>
+          </CardHeader>
+        </Card>
+      </div>
+
+      <!-- Today's Shift Roster -->
+      <Card>
+        <CardHeader>
+          <CardTitle>Today's Attendance Roster ({todayStr})</CardTitle>
+          <CardDescription>
+            Live status for employees scheduled on {todayStr} ({businessTz}).
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="border-b border-border text-xs text-muted-foreground font-normal">
+                <tr>
+                  <th class="py-3 pr-4">Employee</th>
+                  <th class="py-3 px-4">Shift</th>
+                  <th class="py-3 px-4">Status</th>
+                  <th class="py-3 px-4">Punctuality</th>
+                  <th class="py-3 pl-4 text-right">Clock In / Out</th>
+                </tr>
+              </thead>
+
+              <tbody class="divide-y divide-border">
+                {todayRoster.length === 0 && (
+                  <tr>
+                    <td colspan="5" class="py-8 text-center text-muted-foreground">
+                      No shifts scheduled for today ({todayStr}). Go to{' '}
+                      <a href="/admin/shifts" class="text-indigo-600 underline">
+                        Shifts
+                      </a>{' '}
+                      to assign employees.
+                    </td>
+                  </tr>
+                )}
+
+                {todayRoster.map((row) => (
+                  <tr>
+                    <td class="py-3.5 pr-4">
+                      <div class="font-medium text-foreground">{row.employeeName}</div>
+                      <div class="text-xs text-muted-foreground font-mono">
+                        {row.employeeCode}
+                      </div>
+                    </td>
+
+                    <td class="py-3.5 px-4">
+                      <div class="font-medium text-foreground">{row.shiftName}</div>
+                      <div class="text-xs text-muted-foreground font-mono">
+                        {row.startTime.slice(0, 5)} – {row.endTime.slice(0, 5)}
+                      </div>
+                    </td>
+
+                    <td class="py-3.5 px-4">
+                      {row.status ? (
+                        <span class="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
+                          {row.status}
+                        </span>
+                      ) : (
+                        <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                          NOT_STARTED
+                        </span>
+                      )}
+                    </td>
+
+                    <td class="py-3.5 px-4">
+                      {row.punctuality ? (
+                        <span
+                          class:list={[
+                            'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
+                            row.punctuality === 'LATE'
+                              ? 'bg-amber-50 text-amber-700'
+                              : 'bg-emerald-50 text-emerald-700',
+                          ]}
+                        >
+                          {row.punctuality}
+                          {row.lateMinutes ? ` (+${row.lateMinutes}m)` : ''}
+                        </span>
+                      ) : (
+                        <span class="text-xs text-muted-foreground">—</span>
+                      )}
+                    </td>
+
+                    <td class="py-3.5 pl-4 text-right font-mono text-xs text-muted-foreground">
+                      {row.clockInAt
+                        ? row.clockInAt.toLocaleTimeString('en-GB', {
+                            timeZone: businessTz,
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '—'}{' '}
+                      /{' '}
+                      {row.clockOutAt
+                        ? row.clockOutAt.toLocaleTimeString('en-GB', {
+                            timeZone: businessTz,
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  </AdminLayout>
 </AstroMainLayout>

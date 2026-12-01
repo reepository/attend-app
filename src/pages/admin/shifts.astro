@@ -1,11 +1,439 @@
 ---
+import { actions } from 'astro:actions';
+import { asc, desc, eq, isNull } from 'drizzle-orm';
+import { db } from '@/db';
+import {
+  attendanceLogsTable,
+  employeeShiftsTable,
+  employeeTable,
+  shiftsTable,
+} from '@/db/schema';
+import { formatBusinessDate, getBusinessTimezone } from '@/lib/shifts';
+
 import AstroMainLayout from '@/components/shared/layout.astro';
 import AdminLayout from '@/components/shared/admin-layout.astro';
+import Button from '@/components/ui/button.astro';
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from '@/components/ui/card';
+import { Form, FormField, FormLabel, FormInput } from '@/components/ui/form';
+
+const createShiftResult = Astro.getActionResult(actions.shifts.createShiftTemplate);
+const archiveShiftResult = Astro.getActionResult(actions.shifts.toggleArchiveShiftTemplate);
+const assignResult = Astro.getActionResult(actions.shifts.assignEmployeeShift);
+const deleteAssignResult = Astro.getActionResult(actions.shifts.deleteEmployeeShift);
+
+const actionError =
+  createShiftResult?.error ||
+  archiveShiftResult?.error ||
+  assignResult?.error ||
+  deleteAssignResult?.error;
+
+const todayStr = formatBusinessDate();
+const businessTz = getBusinessTimezone();
+
+const shiftTemplates = await db
+  .select()
+  .from(shiftsTable)
+  .orderBy(asc(shiftsTable.id));
+
+const activeShifts = shiftTemplates.filter((s) => !s.archivedAt);
+
+const activeEmployees = await db
+  .select({
+    id: employeeTable.id,
+    name: employeeTable.name,
+    employeeCode: employeeTable.employeeCode,
+  })
+  .from(employeeTable)
+  .where(eq(employeeTable.isActive, true))
+  .orderBy(asc(employeeTable.name));
+
+const assignedShifts = await db
+  .select({
+    id: employeeShiftsTable.id,
+    shiftDate: employeeShiftsTable.shiftDate,
+    startAtUTC: employeeShiftsTable.startAtUTC,
+    endAtUTC: employeeShiftsTable.endAtUTC,
+    allowOvertime: employeeShiftsTable.allowOvertime,
+    maxOvertimeMinutes: employeeShiftsTable.maxOvertimeMinutes,
+    employeeName: employeeTable.name,
+    employeeCode: employeeTable.employeeCode,
+    shiftName: shiftsTable.name,
+    startTime: shiftsTable.startTime,
+    endTime: shiftsTable.endTime,
+    crossesMidnight: shiftsTable.crossesMidnight,
+    attendanceStatus: attendanceLogsTable.status,
+  })
+  .from(employeeShiftsTable)
+  .innerJoin(employeeTable, eq(employeeShiftsTable.employeeId, employeeTable.id))
+  .innerJoin(shiftsTable, eq(employeeShiftsTable.shiftId, shiftsTable.id))
+  .leftJoin(
+    attendanceLogsTable,
+    eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id)
+  )
+  .orderBy(desc(employeeShiftsTable.shiftDate), asc(employeeShiftsTable.startAtUTC))
+  .limit(50);
 ---
 
-<AstroMainLayout title="Attend - Shifts">
+<AstroMainLayout title="Attend - Shifts" noindex={true}>
   <AdminLayout>
-    <div>Shifts</div>
+    <div class="flex flex-col gap-5 p-5">
+      {actionError && (
+        <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+          {actionError.message}
+        </div>
+      )}
+
+      {assignResult?.data?.success && (
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+          Assigned {assignResult.data.employeeName} to {assignResult.data.shiftName} on{' '}
+          {assignResult.data.assignment.shiftDate}.
+        </div>
+      )}
+
+      {createShiftResult?.data?.success && (
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+          Created shift template "{createShiftResult.data.shift.name}".
+        </div>
+      )}
+
+      <!-- Top Row: Assigned Shift Roster + Assign Form -->
+      <div class="grid grid-cols-1 xl:grid-cols-3 gap-3 items-start">
+        <Card class="xl:col-span-2">
+          <CardHeader>
+            <CardTitle>Scheduled Employee Shifts ({assignedShifts.length})</CardTitle>
+            <CardDescription>
+              Concrete shift instances converted from {businessTz} into UTC check-in/out windows.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="border-b border-border text-xs text-muted-foreground font-normal">
+                  <tr>
+                    <th class="py-3 pr-4">Shift Date</th>
+                    <th class="py-3 px-4">Employee</th>
+                    <th class="py-3 px-4">Shift & Hours ({businessTz})</th>
+                    <th class="py-3 px-4">Overtime</th>
+                    <th class="py-3 px-4">Attendance</th>
+                    <th class="py-3 pl-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+
+                <tbody class="divide-y divide-border">
+                  {assignedShifts.length === 0 && (
+                    <tr>
+                      <td colspan="6" class="py-8 text-center text-muted-foreground">
+                        No shifts assigned yet. Use the form on the right to schedule an employee.
+                      </td>
+                    </tr>
+                  )}
+
+                  {assignedShifts.map((item) => (
+                    <tr>
+                      <td class="py-3.5 pr-4 font-mono text-xs text-foreground">
+                        {item.shiftDate}
+                      </td>
+
+                      <td class="py-3.5 px-4">
+                        <div class="font-medium text-foreground">{item.employeeName}</div>
+                        <div class="text-xs text-muted-foreground font-mono">
+                          {item.employeeCode}
+                        </div>
+                      </td>
+
+                      <td class="py-3.5 px-4">
+                        <div class="font-medium text-foreground">{item.shiftName}</div>
+                        <div class="text-xs text-muted-foreground">
+                          {item.startTime.slice(0, 5)} – {item.endTime.slice(0, 5)}
+                          {item.crossesMidnight && (
+                            <span class="ml-1 rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-medium text-indigo-700">
+                              +1d overnight
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      <td class="py-3.5 px-4 text-xs text-muted-foreground">
+                        {item.allowOvertime ? `Up to ${item.maxOvertimeMinutes}m` : 'Disabled'}
+                      </td>
+
+                      <td class="py-3.5 px-4">
+                        {item.attendanceStatus ? (
+                          <span class="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
+                            {item.attendanceStatus}
+                          </span>
+                        ) : (
+                          <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                            NOT_STARTED
+                          </span>
+                        )}
+                      </td>
+
+                      <td class="py-3.5 pl-4 text-right">
+                        <form method="POST" action={actions.shifts.deleteEmployeeShift}>
+                          <input type="hidden" name="employeeShiftId" value={item.id} />
+                          <Button type="submit" variant="destructive" size="sm">
+                            Remove
+                          </Button>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+
+        <!-- Right: Assign Shift to Employee -->
+        <Card class="xl:col-span-1">
+          <CardHeader>
+            <CardTitle>Assign Shift</CardTitle>
+            <CardDescription>
+              Schedule an employee for a shift on a specific date.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent>
+            <Form id="assignShiftForm" method="POST" action={actions.shifts.assignEmployeeShift}>
+              <FormField>
+                <FormLabel for="employeeId">Employee</FormLabel>
+                <select
+                  id="employeeId"
+                  name="employeeId"
+                  required
+                  class="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option value="" disabled selected>
+                    Select an employee...
+                  </option>
+                  {activeEmployees.map((emp) => (
+                    <option value={emp.id}>
+                      {emp.name} ({emp.employeeCode})
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField>
+                <FormLabel for="shiftId">Shift Template</FormLabel>
+                <select
+                  id="shiftId"
+                  name="shiftId"
+                  required
+                  class="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  {activeShifts.map((shift) => (
+                    <option value={shift.id}>
+                      {shift.name} ({shift.startTime.slice(0, 5)} – {shift.endTime.slice(0, 5)})
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField>
+                <FormLabel for="shiftDate">Shift Date ({businessTz})</FormLabel>
+                <FormInput
+                  id="shiftDate"
+                  name="shiftDate"
+                  type="date"
+                  value={todayStr}
+                  required
+                />
+              </FormField>
+
+              <FormField>
+                <label class="flex items-center gap-2.5 text-sm text-foreground cursor-pointer pt-1">
+                  <input
+                    id="allowOvertime"
+                    name="allowOvertime"
+                    type="checkbox"
+                    value="true"
+                    checked
+                    class="size-4 rounded border-input"
+                  />
+                  <span>Allow overtime (up to 180 mins)</span>
+                </label>
+              </FormField>
+            </Form>
+          </CardContent>
+
+          <CardFooter>
+            <Button type="submit" form="assignShiftForm" class="w-full">
+              Assign Shift
+            </Button>
+          </CardFooter>
+        </Card>
+      </div>
+
+      <!-- Bottom Row: Shift Templates Library + Create Template Form -->
+      <div class="grid grid-cols-1 xl:grid-cols-3 gap-3 items-start">
+        <Card class="xl:col-span-2">
+          <CardHeader>
+            <CardTitle>Shift Templates ({shiftTemplates.length})</CardTitle>
+            <CardDescription>
+              Reusable shift definitions in {businessTz} local time.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="border-b border-border text-xs text-muted-foreground font-normal">
+                  <tr>
+                    <th class="py-3 pr-4">Shift Name</th>
+                    <th class="py-3 px-4">Hours ({businessTz})</th>
+                    <th class="py-3 px-4">Grace Period</th>
+                    <th class="py-3 px-4">Status</th>
+                    <th class="py-3 pl-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+
+                <tbody class="divide-y divide-border">
+                  {shiftTemplates.map((shift) => (
+                    <tr>
+                      <td class="py-3.5 pr-4 font-medium text-foreground">{shift.name}</td>
+
+                      <td class="py-3.5 px-4 font-mono text-xs text-foreground">
+                        {shift.startTime.slice(0, 5)} – {shift.endTime.slice(0, 5)}
+                        {shift.crossesMidnight && (
+                          <span class="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-sans font-medium text-indigo-700">
+                            Crosses Midnight
+                          </span>
+                        )}
+                      </td>
+
+                      <td class="py-3.5 px-4 text-muted-foreground">
+                        {shift.graceLateMinutes} mins
+                      </td>
+
+                      <td class="py-3.5 px-4">
+                        {!shift.archivedAt ? (
+                          <span class="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                            Active
+                          </span>
+                        ) : (
+                          <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                            Archived
+                          </span>
+                        )}
+                      </td>
+
+                      <td class="py-3.5 pl-4 text-right">
+                        <form method="POST" action={actions.shifts.toggleArchiveShiftTemplate}>
+                          <input type="hidden" name="shiftId" value={shift.id} />
+                          <input
+                            type="hidden"
+                            name="archive"
+                            value={!shift.archivedAt ? 'true' : 'false'}
+                          />
+                          <Button
+                            type="submit"
+                            variant={!shift.archivedAt ? 'outline' : 'secondary'}
+                            size="sm"
+                          >
+                            {!shift.archivedAt ? 'Archive' : 'Restore'}
+                          </Button>
+                        </form>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+
+        <!-- Right: Create Shift Template -->
+        <Card class="xl:col-span-1">
+          <CardHeader>
+            <CardTitle>New Shift Template</CardTitle>
+            <CardDescription>
+              Create a reusable shift schedule (e.g. Morning, Afternoon, Night).
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent>
+            <Form id="createShiftForm" method="POST" action={actions.shifts.createShiftTemplate}>
+              <FormField>
+                <FormLabel for="name">Shift Name</FormLabel>
+                <FormInput
+                  id="name"
+                  name="name"
+                  type="text"
+                  placeholder="Afternoon Shift"
+                  required
+                  minlength={2}
+                />
+              </FormField>
+
+              <div class="grid grid-cols-2 gap-3">
+                <FormField>
+                  <FormLabel for="startTime">Start Time</FormLabel>
+                  <FormInput
+                    id="startTime"
+                    name="startTime"
+                    type="time"
+                    value="08:00"
+                    required
+                  />
+                </FormField>
+
+                <FormField>
+                  <FormLabel for="endTime">End Time</FormLabel>
+                  <FormInput
+                    id="endTime"
+                    name="endTime"
+                    type="time"
+                    value="17:00"
+                    required
+                  />
+                </FormField>
+              </div>
+
+              <FormField>
+                <FormLabel for="graceLateMinutes">Late Grace Period (Minutes)</FormLabel>
+                <FormInput
+                  id="graceLateMinutes"
+                  name="graceLateMinutes"
+                  type="number"
+                  min={0}
+                  max={120}
+                  value="5"
+                  required
+                />
+              </FormField>
+
+              <FormField>
+                <label class="flex items-center gap-2.5 text-sm text-foreground cursor-pointer pt-1">
+                  <input
+                    id="crossesMidnight"
+                    name="crossesMidnight"
+                    type="checkbox"
+                    value="true"
+                    class="size-4 rounded border-input"
+                  />
+                  <span>Crosses midnight (ends on the next day)</span>
+                </label>
+              </FormField>
+            </Form>
+          </CardContent>
+
+          <CardFooter>
+            <Button type="submit" form="createShiftForm" class="w-full">
+              Create Shift Template
+            </Button>
+          </CardFooter>
+        </Card>
+      </div>
+    </div>
   </AdminLayout>
 </AstroMainLayout>
-
