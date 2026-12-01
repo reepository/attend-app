@@ -2,7 +2,18 @@ import { ActionError, defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { asc, eq } from 'drizzle-orm';
 import { db } from '@/db';
-import { auditLogsTable, officeSettingTable } from '@/db/schema';
+import {
+  adminSessionTable,
+  adminTable,
+  attendanceLogsTable,
+  auditLogsTable,
+  employeeFaceEmbeddingTable,
+  employeeShiftsTable,
+  employeeTable,
+  officeSettingTable,
+  shiftsTable,
+} from '@/db/schema';
+import { SESSION_COOKIE_NAME } from '@/lib/auth';
 
 const requireAdmin = (locals: App.Locals) => {
   if (!locals.admin) {
@@ -90,6 +101,47 @@ export const settingsActions = {
           audioMode: input.audioMode,
         },
       });
+
+      return { success: true };
+    },
+  }),
+
+  /**
+   * Factory reset: wipes all database tables and resets the app back to /setup.
+   * Restricted strictly to SUPER_ADMIN with explicit confirmation text.
+   */
+  wipeEverything: defineAction({
+    accept: 'form',
+    input: z.object({
+      confirmation: z.string().trim(),
+    }),
+    handler: async (input, context) => {
+      const admin = requireAdmin(context.locals);
+      if (admin.role !== 'SUPER_ADMIN') {
+        throw new ActionError({
+          code: 'FORBIDDEN',
+          message: 'Only SUPER_ADMIN can wipe all system data.',
+        });
+      }
+
+      if (input.confirmation !== 'WIPE EVERYTHING') {
+        throw new ActionError({
+          code: 'BAD_REQUEST',
+          message: 'Please type "WIPE EVERYTHING" exactly to confirm.',
+        });
+      }
+
+      await db.delete(attendanceLogsTable);
+      await db.delete(employeeShiftsTable);
+      await db.delete(employeeFaceEmbeddingTable);
+      await db.delete(employeeTable);
+      await db.delete(shiftsTable);
+      await db.delete(officeSettingTable);
+      await db.delete(auditLogsTable);
+      await db.delete(adminSessionTable);
+      await db.delete(adminTable);
+
+      context.cookies.delete(SESSION_COOKIE_NAME, { path: '/' });
 
       return { success: true };
     },

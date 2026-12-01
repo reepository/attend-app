@@ -23,6 +23,12 @@ import {
 } from '@/components/ui/form';
 
 const updateResult = Astro.getActionResult(actions.settings.updateOfficeSettings);
+const wipeResult = Astro.getActionResult(actions.settings.wipeEverything);
+if (wipeResult && !wipeResult.error) {
+  return Astro.redirect('/setup');
+}
+
+const currentAdmin = Astro.locals.admin;
 const settings = await getEffectiveOfficeSettings();
 const businessTz = getBusinessTimezone();
 const kioskToken =
@@ -272,6 +278,54 @@ const kioskToken =
           )}
         </CardContent>
       </Card>
+
+      {currentAdmin?.role === 'SUPER_ADMIN' && (
+        <Card class="xl:col-span-3 border-red-300">
+          <CardHeader>
+            <CardTitle class="text-red-700">Danger Zone — Factory Reset</CardTitle>
+            <CardDescription>
+              Permanently deletes all attendance logs, shifts, employees, encrypted face embeddings, settings, and admin accounts, returning the app to the initial <code>/setup</code> screen.
+            </CardDescription>
+          </CardHeader>
+
+          {wipeResult?.error && (
+            <div class="mx-6 mb-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+              {wipeResult.error.message}
+            </div>
+          )}
+
+          <CardContent>
+            <form
+              id="wipeEverythingForm"
+              method="POST"
+              action={actions.settings.wipeEverything}
+              class="flex flex-col sm:flex-row sm:items-end gap-3"
+            >
+              <div class="flex-1 max-w-sm">
+                <label
+                  for="wipeConfirmation"
+                  class="block text-xs font-medium text-foreground mb-1"
+                >
+                  Type <code class="font-mono font-bold text-red-600">WIPE EVERYTHING</code> to confirm
+                </label>
+                <input
+                  id="wipeConfirmation"
+                  name="confirmation"
+                  type="text"
+                  required
+                  autocomplete="off"
+                  placeholder="WIPE EVERYTHING"
+                  class="h-10 w-full rounded-md border border-red-300 bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-red-500"
+                />
+              </div>
+
+              <Button type="submit" variant="destructive">
+                Wipe Everything
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
     </div>
   </AdminLayout>
 </AstroMainLayout>
