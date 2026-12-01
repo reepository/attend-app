@@ -5,6 +5,7 @@ import {
   employeeShiftsTable,
   shiftsTable,
 } from '@/db/schema';
+import { calculateOvertime } from '@/lib/overtime';
 
 export const getBusinessTimezone = (): string =>
   import.meta.env?.BUSINESS_TIMEZONE ??
@@ -221,25 +222,14 @@ export const resolveAndRecordPunch = async (
     }
 
     const clockInTime = log.clockInAt ?? log.scheduledStartUTC;
-    const effectiveStartMs = Math.max(
-      clockInTime.getTime(),
-      log.scheduledStartUTC.getTime()
-    );
-    const effectiveRegularEndMs = Math.min(
-      now.getTime(),
-      log.scheduledEndUTC.getTime()
-    );
-
-    const regularMinutes = Math.max(
-      0,
-      Math.floor((effectiveRegularEndMs - effectiveStartMs) / 60000)
-    );
-    const rawOvertimeMinutes = Math.max(
-      0,
-      Math.floor((now.getTime() - log.scheduledEndUTC.getTime()) / 60000)
-    );
-
-    const overtimeStatus = rawOvertimeMinutes >= 15 ? 'PENDING' : 'NONE';
+    const ot = calculateOvertime({
+      clockInAt: clockInTime,
+      clockOutAt: now,
+      scheduledStartUTC: log.scheduledStartUTC,
+      scheduledEndUTC: log.scheduledEndUTC,
+      allowOvertime: activeOpenSession.allowOvertime,
+      maxOvertimeMinutes: activeOpenSession.maxOvertimeMinutes,
+    });
 
     await db
       .update(attendanceLogsTable)
@@ -249,9 +239,10 @@ export const resolveAndRecordPunch = async (
         clockOutLng: input.longitude ?? null,
         clockOutDistanceMeters: input.distanceMeters ?? null,
         status: 'CLOCKED_OUT',
-        regularMinutes,
-        rawOvertimeMinutes,
-        overtimeStatus,
+        regularMinutes: ot.regularMinutes,
+        rawOvertimeMinutes: ot.rawOvertimeMinutes,
+        approvedOvertimeMinutes: ot.approvedOvertimeMinutes,
+        overtimeStatus: ot.overtimeStatus,
         updatedAt: now,
       })
       .where(eq(attendanceLogsTable.id, log.id));
@@ -260,9 +251,9 @@ export const resolveAndRecordPunch = async (
       ok: true,
       action: 'CLOCK_OUT',
       shiftName,
-      regularMinutes,
-      rawOvertimeMinutes,
-      message: `Clocked out of ${shiftName} (${regularMinutes}m worked).`,
+      regularMinutes: ot.regularMinutes,
+      rawOvertimeMinutes: ot.rawOvertimeMinutes,
+      message: `Clocked out of ${shiftName} (${ot.regularMinutes}m worked).`,
       timestamp: now,
     };
   }

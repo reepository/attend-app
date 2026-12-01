@@ -1,11 +1,318 @@
 ---
+import { actions } from 'astro:actions';
+import { getEffectiveOfficeSettings } from '@/lib/settings';
+import { getBusinessTimezone } from '@/lib/shifts';
+
 import AstroMainLayout from '@/components/shared/layout.astro';
 import AdminLayout from '@/components/shared/admin-layout.astro';
+import Button from '@/components/ui/button.astro';
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from '@/components/ui/card';
+import {
+  Form,
+  FormField,
+  FormLabel,
+  FormInput,
+  FormFieldDescription,
+} from '@/components/ui/form';
+
+const updateResult = Astro.getActionResult(actions.settings.updateOfficeSettings);
+const settings = await getEffectiveOfficeSettings();
+const businessTz = getBusinessTimezone();
+const kioskToken =
+  import.meta.env?.KIOSK_ACCESS_TOKEN ?? process.env.KIOSK_ACCESS_TOKEN ?? '';
 ---
 
-<AstroMainLayout title="Attend - Settings">
+<AstroMainLayout title="Attend - Settings" noindex={true}>
   <AdminLayout>
-    <div>Settings</div>
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-5 p-5 items-start">
+      <!-- Left: Geofence, Audio & Policy Configuration -->
+      <Card class="xl:col-span-2">
+        <CardHeader>
+          <CardTitle>Office Geofence, Audio & Attendance Policy</CardTitle>
+          <CardDescription>
+            Configure the physical office boundary, optional Wi-Fi IP allowlist, and kiosk audio feedback.
+          </CardDescription>
+        </CardHeader>
+
+        {updateResult?.error && (
+          <div class="mx-6 mb-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+            {updateResult.error.message}
+          </div>
+        )}
+
+        {updateResult?.data?.success && (
+          <div class="mx-6 mb-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+            Office settings saved successfully.
+          </div>
+        )}
+
+        <CardContent>
+          <Form
+            id="officeSettingsForm"
+            method="POST"
+            action={actions.settings.updateOfficeSettings}
+          >
+            <FormField>
+              <FormLabel for="officeName">Office Name</FormLabel>
+              <FormInput
+                id="officeName"
+                name="officeName"
+                type="text"
+                value={settings.officeName}
+                required
+              />
+            </FormField>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <FormField>
+                <FormLabel for="latitude">Office Latitude</FormLabel>
+                <FormInput
+                  id="latitude"
+                  name="latitude"
+                  type="number"
+                  step="any"
+                  value={settings.latitude ?? ''}
+                  placeholder="-6.9175"
+                  required
+                />
+              </FormField>
+
+              <FormField>
+                <FormLabel for="longitude">Office Longitude</FormLabel>
+                <FormInput
+                  id="longitude"
+                  name="longitude"
+                  type="number"
+                  step="any"
+                  value={settings.longitude ?? ''}
+                  placeholder="107.6191"
+                  required
+                />
+              </FormField>
+            </div>
+
+            <div>
+              <Button type="button" variant="outline" size="sm" id="useCurrentLocationBtn">
+                Use My Current Browser Location
+              </Button>
+              <span id="geoStatusMsg" class="ml-3 text-xs text-muted-foreground"></span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              <FormField>
+                <FormLabel for="radiusMeters">Allowed Radius (meters)</FormLabel>
+                <FormInput
+                  id="radiusMeters"
+                  name="radiusMeters"
+                  type="number"
+                  min={10}
+                  max={10000}
+                  value={settings.radiusMeters}
+                  required
+                />
+              </FormField>
+
+              <FormField>
+                <FormLabel for="maxGPSAccuracyMeters">Max GPS Accuracy (meters)</FormLabel>
+                <FormInput
+                  id="maxGPSAccuracyMeters"
+                  name="maxGPSAccuracyMeters"
+                  type="number"
+                  min={10}
+                  max={5000}
+                  value={settings.maxGPSAccuracyMeters}
+                  required
+                />
+              </FormField>
+            </div>
+
+            <FormField>
+              <FormLabel for="allowedIpCidrs">Office IP / CIDR Allowlist (Optional)</FormLabel>
+              <FormInput
+                id="allowedIpCidrs"
+                name="allowedIpCidrs"
+                type="text"
+                value={settings.allowedIpCidrs}
+                placeholder="203.0.113.10, 198.51.100.0/24"
+              />
+              <FormFieldDescription>
+                Comma-separated public office router IPs or CIDRs. Useful as an indoor Wi-Fi fallback when GPS is weak.
+              </FormFieldDescription>
+            </FormField>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <FormField>
+                <FormLabel for="audioMode">Audio Feedback Mode</FormLabel>
+                <select
+                  id="audioMode"
+                  name="audioMode"
+                  class="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option value="CHIMES_ONLY" selected={settings.audioMode === 'CHIMES_ONLY'}>
+                    Chimes Only (Web Audio)
+                  </option>
+                  <option
+                    value="CHIMES_AND_VOICE"
+                    selected={settings.audioMode === 'CHIMES_AND_VOICE'}
+                  >
+                    Chimes + Spoken Voice (TTS)
+                  </option>
+                  <option
+                    value="CUSTOM_AUDIO_FILES"
+                    selected={settings.audioMode === 'CUSTOM_AUDIO_FILES'}
+                  >
+                    Custom Audio Files (/public/audio)
+                  </option>
+                  <option
+                    value="SILENT_VISUAL_ONLY"
+                    selected={settings.audioMode === 'SILENT_VISUAL_ONLY'}
+                  >
+                    Silent (Visual Banners Only)
+                  </option>
+                </select>
+              </FormField>
+
+              <FormField>
+                <FormLabel for="earlyClockoutPolicy">Early Clock-Out Policy</FormLabel>
+                <select
+                  id="earlyClockoutPolicy"
+                  name="earlyClockoutPolicy"
+                  class="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                >
+                  <option
+                    value="ALLOW_AND_FLAG"
+                    selected={settings.earlyClockoutPolicy === 'ALLOW_AND_FLAG'}
+                  >
+                    Allow & Flag for Review
+                  </option>
+                  <option
+                    value="REQUIRE_ADMIN"
+                    selected={settings.earlyClockoutPolicy === 'REQUIRE_ADMIN'}
+                  >
+                    Require Admin Override
+                  </option>
+                </select>
+              </FormField>
+            </div>
+
+            <FormField>
+              <label class="flex items-center gap-2.5 text-sm text-foreground cursor-pointer pt-1">
+                <input
+                  id="geofenceEnabled"
+                  name="geofenceEnabled"
+                  type="checkbox"
+                  value="true"
+                  checked={settings.geofenceEnabled}
+                  class="size-4 rounded border-input"
+                />
+                <span>Enable mandatory office geofencing for non-exempt employees</span>
+              </label>
+            </FormField>
+          </Form>
+        </CardContent>
+
+        <CardFooter>
+          <Button type="submit" form="officeSettingsForm">
+            Save Settings
+          </Button>
+        </CardFooter>
+      </Card>
+
+      <!-- Right: Kiosk Launcher & System Info -->
+      <Card class="xl:col-span-1">
+        <CardHeader>
+          <CardTitle>Shared Kiosk Scanner</CardTitle>
+          <CardDescription>
+            Open this URL on a wall-mounted tablet or lobby laptop for 1:N employee check-in.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent class="space-y-4 text-sm">
+          <div class="rounded-lg bg-muted p-3">
+            <div class="text-xs text-muted-foreground">Business Timezone</div>
+            <div class="font-mono font-medium text-foreground mt-0.5">{businessTz}</div>
+          </div>
+
+          {kioskToken ? (
+            <div class="space-y-2">
+              <div class="text-xs text-muted-foreground">Kiosk URL</div>
+              <div class="rounded-lg border border-border bg-background p-2.5 font-mono text-xs break-all">
+                /check-in/kiosk?token={kioskToken}
+              </div>
+              <div class="flex gap-2">
+                <a
+                  href={`/check-in/kiosk?token=${encodeURIComponent(kioskToken)}`}
+                  target="_blank"
+                  class="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-700"
+                >
+                  Open Kiosk Mode
+                </a>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  id="copyKioskBtn"
+                  data-link={`/check-in/kiosk?token=${encodeURIComponent(kioskToken)}`}
+                >
+                  Copy Kiosk URL
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+              <code>KIOSK_ACCESS_TOKEN</code> is not set in <code>.env</code> yet. Set it to enable shared kiosk check-in.
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   </AdminLayout>
 </AstroMainLayout>
 
+<script>
+  const locBtn = document.getElementById('useCurrentLocationBtn');
+  const statusEl = document.getElementById('geoStatusMsg');
+  const latInput = document.getElementById('latitude') as HTMLInputElement | null;
+  const lngInput = document.getElementById('longitude') as HTMLInputElement | null;
+
+  locBtn?.addEventListener('click', () => {
+    if (!navigator.geolocation) {
+      if (statusEl) statusEl.textContent = 'Geolocation is not supported in this browser.';
+      return;
+    }
+
+    if (statusEl) statusEl.textContent = 'Acquiring GPS coordinates...';
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (latInput) latInput.value = pos.coords.latitude.toFixed(6);
+        if (lngInput) lngInput.value = pos.coords.longitude.toFixed(6);
+        if (statusEl) {
+          statusEl.textContent = `Captured (±${Math.round(pos.coords.accuracy)}m accuracy)`;
+        }
+      },
+      (err) => {
+        if (statusEl) statusEl.textContent = `Error: ${err.message}`;
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  });
+
+  const copyKioskBtn = document.getElementById('copyKioskBtn');
+  copyKioskBtn?.addEventListener('click', async () => {
+    const path = copyKioskBtn.getAttribute('data-link');
+    if (!path) return;
+    await navigator.clipboard.writeText(new URL(path, window.location.origin).href);
+    const orig = copyKioskBtn.textContent;
+    copyKioskBtn.textContent = 'Copied!';
+    setTimeout(() => {
+      copyKioskBtn.textContent = orig;
+    }, 1500);
+  });
+</script>

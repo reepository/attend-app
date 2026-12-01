@@ -1,11 +1,550 @@
 ---
+import { actions } from 'astro:actions';
+import { and, asc, desc, eq, gte, lte, type SQL } from 'drizzle-orm';
+import { db } from '@/db';
+import {
+  attendanceLogsTable,
+  employeeShiftsTable,
+  employeeTable,
+  shiftsTable,
+} from '@/db/schema';
+import { formatBusinessDate, getBusinessTimezone } from '@/lib/shifts';
+
 import AstroMainLayout from '@/components/shared/layout.astro';
 import AdminLayout from '@/components/shared/admin-layout.astro';
+import Button from '@/components/ui/button.astro';
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from '@/components/ui/card';
+
+const reviewResult = Astro.getActionResult(actions.attendance.reviewOvertime);
+const overrideResult = Astro.getActionResult(actions.attendance.overrideAttendanceLog);
+const actionError = reviewResult?.error || overrideResult?.error;
+
+const businessTz = getBusinessTimezone();
+const todayStr = formatBusinessDate(new Date(), businessTz);
+
+const fromDate = Astro.url.searchParams.get('from') || todayStr;
+const toDate = Astro.url.searchParams.get('to') || todayStr;
+const statusFilter = Astro.url.searchParams.get('status') || '';
+const employeeIdParam = Astro.url.searchParams.get('employeeId') || '';
+
+const employees = await db
+  .select({
+    id: employeeTable.id,
+    name: employeeTable.name,
+    employeeCode: employeeTable.employeeCode,
+  })
+  .from(employeeTable)
+  .orderBy(asc(employeeTable.name));
+
+const conditions: SQL[] = [
+  gte(employeeShiftsTable.shiftDate, fromDate),
+  lte(employeeShiftsTable.shiftDate, toDate),
+];
+
+if (
+  statusFilter === 'CLOCKED_IN' ||
+  statusFilter === 'CLOCKED_OUT' ||
+  statusFilter === 'MISSING_CLOCK_OUT' ||
+  statusFilter === 'EXCUSED'
+) {
+  conditions.push(eq(attendanceLogsTable.status, statusFilter));
+}
+
+const empId = Number(employeeIdParam);
+if (employeeIdParam && Number.isInteger(empId) && empId > 0) {
+  conditions.push(eq(employeeTable.id, empId));
+}
+
+const logs = await db
+  .select({
+    employeeShiftId: employeeShiftsTable.id,
+    shiftDate: employeeShiftsTable.shiftDate,
+    employeeName: employeeTable.name,
+    employeeCode: employeeTable.employeeCode,
+    shiftName: shiftsTable.name,
+    startTime: shiftsTable.startTime,
+    endTime: shiftsTable.endTime,
+    logId: attendanceLogsTable.id,
+    clockInAt: attendanceLogsTable.clockInAt,
+    clockOutAt: attendanceLogsTable.clockOutAt,
+    clockInDistanceMeters: attendanceLogsTable.clockInDistanceMeters,
+    clockOutDistanceMeters: attendanceLogsTable.clockOutDistanceMeters,
+    status: attendanceLogsTable.status,
+    punctuality: attendanceLogsTable.punctuality,
+    lateMinutes: attendanceLogsTable.lateMinutes,
+    regularMinutes: attendanceLogsTable.regularMinutes,
+    rawOvertimeMinutes: attendanceLogsTable.rawOvertimeMinutes,
+    approvedOvertimeMinutes: attendanceLogsTable.approvedOvertimeMinutes,
+    overtimeStatus: attendanceLogsTable.overtimeStatus,
+    punchSource: attendanceLogsTable.punchSource,
+    adminNote: attendanceLogsTable.adminNote,
+  })
+  .from(employeeShiftsTable)
+  .innerJoin(employeeTable, eq(employeeShiftsTable.employeeId, employeeTable.id))
+  .innerJoin(shiftsTable, eq(employeeShiftsTable.shiftId, shiftsTable.id))
+  .leftJoin(
+    attendanceLogsTable,
+    eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id)
+  )
+  .where(and(...conditions))
+  .orderBy(desc(employeeShiftsTable.shiftDate), asc(employeeShiftsTable.startAtUTC));
+
+const formatTime = (date: Date | null): string => {
+  if (!date) return '—';
+  return date.toLocaleTimeString('en-GB', {
+    timeZone: businessTz,
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
+const exportQuery = new URLSearchParams({
+  from: fromDate,
+  to: toDate,
+  ...(statusFilter ? { status: statusFilter } : {}),
+  ...(employeeIdParam ? { employeeId: employeeIdParam } : {}),
+}).toString();
 ---
 
-<AstroMainLayout title="Attend - Logs">
+<AstroMainLayout title="Attend - Attendance Logs" noindex={true}>
   <AdminLayout>
-    <div>Logs</div>
+    <div class="flex flex-col gap-5 p-5">
+      {actionError && (
+        <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+          {actionError.message}
+        </div>
+      )}
+
+      {(reviewResult?.data?.success || overrideResult?.data?.success) && (
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+          Attendance record updated and logged in audit trail.
+        </div>
+      )}
+
+      <!-- Filter & Export Bar -->
+      <Card>
+        <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4">
+          <div>
+            <CardTitle>Attendance Logs & Overrides</CardTitle>
+            <CardDescription>
+              Filter by shift date ({businessTz}), inspect geofence distances, approve overtime, or record manual overrides.
+            </CardDescription>
+          </div>
+
+          <a
+            href={`/api/export.csv?${exportQuery}`}
+            class="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+          >
+            Export CSV
+          </a>
+        </CardHeader>
+
+        <CardContent>
+          <form method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <div>
+              <label for="from" class="block text-xs font-medium text-muted-foreground mb-1">
+                From Shift Date
+              </label>
+              <input
+                id="from"
+                name="from"
+                type="date"
+                value={fromDate}
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              />
+            </div>
+
+            <div>
+              <label for="to" class="block text-xs font-medium text-muted-foreground mb-1">
+                To Shift Date
+              </label>
+              <input
+                id="to"
+                name="to"
+                type="date"
+                value={toDate}
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              />
+            </div>
+
+            <div>
+              <label for="employeeId" class="block text-xs font-medium text-muted-foreground mb-1">
+                Employee
+              </label>
+              <select
+                id="employeeId"
+                name="employeeId"
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="">All Employees</option>
+                {employees.map((emp) => (
+                  <option value={emp.id} selected={String(emp.id) === employeeIdParam}>
+                    {emp.name} ({emp.employeeCode})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label for="status" class="block text-xs font-medium text-muted-foreground mb-1">
+                Status
+              </label>
+              <select
+                id="status"
+                name="status"
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="">All Statuses</option>
+                <option value="CLOCKED_IN" selected={statusFilter === 'CLOCKED_IN'}>
+                  CLOCKED_IN
+                </option>
+                <option value="CLOCKED_OUT" selected={statusFilter === 'CLOCKED_OUT'}>
+                  CLOCKED_OUT
+                </option>
+                <option value="MISSING_CLOCK_OUT" selected={statusFilter === 'MISSING_CLOCK_OUT'}>
+                  MISSING_CLOCK_OUT
+                </option>
+                <option value="EXCUSED" selected={statusFilter === 'EXCUSED'}>
+                  EXCUSED
+                </option>
+              </select>
+            </div>
+
+            <div class="flex gap-2">
+              <Button type="submit" variant="outline" class="w-full h-9">
+                Apply Filters
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      <!-- Attendance Table -->
+      <Card>
+        <CardContent class="pt-6">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="border-b border-border text-xs text-muted-foreground font-normal">
+                <tr>
+                  <th class="py-3 pr-4">Shift Date</th>
+                  <th class="py-3 px-4">Employee</th>
+                  <th class="py-3 px-4">Shift</th>
+                  <th class="py-3 px-4">Clock In / Out</th>
+                  <th class="py-3 px-4">Distance Audit</th>
+                  <th class="py-3 px-4">Status & Anomalies</th>
+                  <th class="py-3 px-4">Overtime</th>
+                  <th class="py-3 pl-4 text-right">Actions</th>
+                </tr>
+              </thead>
+
+              <tbody class="divide-y divide-border">
+                {logs.length === 0 && (
+                  <tr>
+                    <td colspan="8" class="py-8 text-center text-muted-foreground">
+                      No scheduled shifts or attendance logs found for this date range.
+                    </td>
+                  </tr>
+                )}
+
+                {logs.map((row) => {
+                  const isMissingOut = row.status === 'MISSING_CLOCK_OUT';
+                  const isLate = row.punctuality === 'LATE';
+                  const isManual = row.punchSource === 'ADMIN_MANUAL';
+
+                  return (
+                    <tr class={isMissingOut ? 'bg-red-50/40' : ''}>
+                      <td class="py-3.5 pr-4 font-mono text-xs text-foreground">
+                        {row.shiftDate}
+                      </td>
+
+                      <td class="py-3.5 px-4">
+                        <div class="font-medium text-foreground">{row.employeeName}</div>
+                        <div class="text-xs text-muted-foreground font-mono">
+                          {row.employeeCode}
+                        </div>
+                      </td>
+
+                      <td class="py-3.5 px-4">
+                        <div class="font-medium text-foreground">{row.shiftName}</div>
+                        <div class="text-xs text-muted-foreground font-mono">
+                          {row.startTime.slice(0, 5)} – {row.endTime.slice(0, 5)}
+                        </div>
+                      </td>
+
+                      <td class="py-3.5 px-4 font-mono text-xs">
+                        <div>
+                          In: {formatTime(row.clockInAt)} / Out: {formatTime(row.clockOutAt)}
+                        </div>
+                        {row.regularMinutes !== null && row.regularMinutes > 0 && (
+                          <div class="text-muted-foreground mt-0.5">
+                            {row.regularMinutes}m regular
+                          </div>
+                        )}
+                      </td>
+
+                      <td class="py-3.5 px-4 text-xs text-muted-foreground">
+                        <div>
+                          In:{' '}
+                          {row.clockInDistanceMeters !== null
+                            ? `${Math.round(row.clockInDistanceMeters)}m`
+                            : '—'}
+                        </div>
+                        <div>
+                          Out:{' '}
+                          {row.clockOutDistanceMeters !== null
+                            ? `${Math.round(row.clockOutDistanceMeters)}m`
+                            : '—'}
+                        </div>
+                      </td>
+
+                      <td class="py-3.5 px-4">
+                        <div class="flex flex-wrap gap-1">
+                          <span
+                            class:list={[
+                              'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
+                              isMissingOut
+                                ? 'bg-red-100 text-red-700'
+                                : row.status === 'CLOCKED_OUT'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : row.status === 'CLOCKED_IN'
+                                    ? 'bg-indigo-50 text-indigo-700'
+                                    : 'bg-slate-100 text-slate-600',
+                            ]}
+                          >
+                            {row.status ?? 'NOT_STARTED'}
+                          </span>
+
+                          {isLate && (
+                            <span class="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
+                              LATE (+{row.lateMinutes ?? 0}m)
+                            </span>
+                          )}
+
+                          {isManual && (
+                            <span class="inline-flex items-center rounded-full bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-700">
+                              ADMIN_MANUAL
+                            </span>
+                          )}
+                        </div>
+
+                        {row.adminNote && (
+                          <div class="mt-1 text-xs text-muted-foreground italic">
+                            Note: {row.adminNote}
+                          </div>
+                        )}
+                      </td>
+
+                      <td class="py-3.5 px-4 text-xs">
+                        {row.rawOvertimeMinutes && row.rawOvertimeMinutes > 0 ? (
+                          <div class="space-y-1">
+                            <div class="font-medium text-foreground">
+                              Raw: {row.rawOvertimeMinutes}m
+                              {row.overtimeStatus === 'APPROVED' &&
+                                ` • Approved: ${row.approvedOvertimeMinutes ?? 0}m`}
+                            </div>
+                            <span
+                              class:list={[
+                                'inline-block rounded-full px-2 py-0.5 text-[11px] font-medium',
+                                row.overtimeStatus === 'APPROVED'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : row.overtimeStatus === 'REJECTED'
+                                    ? 'bg-red-50 text-red-700'
+                                    : row.overtimeStatus === 'PENDING'
+                                      ? 'bg-amber-50 text-amber-700'
+                                      : 'bg-slate-100 text-slate-600',
+                              ]}
+                            >
+                              {row.overtimeStatus}
+                            </span>
+
+                            {row.logId && row.overtimeStatus === 'PENDING' && (
+                              <div class="flex gap-1 pt-1">
+                                <form method="POST" action={actions.attendance.reviewOvertime}>
+                                  <input type="hidden" name="logId" value={row.logId} />
+                                  <input type="hidden" name="decision" value="APPROVED" />
+                                  <button
+                                    type="submit"
+                                    class="cursor-pointer rounded bg-emerald-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-emerald-700"
+                                  >
+                                    Approve
+                                  </button>
+                                </form>
+
+                                <form method="POST" action={actions.attendance.reviewOvertime}>
+                                  <input type="hidden" name="logId" value={row.logId} />
+                                  <input type="hidden" name="decision" value="REJECTED" />
+                                  <button
+                                    type="submit"
+                                    class="cursor-pointer rounded bg-red-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-red-700"
+                                  >
+                                    Reject
+                                  </button>
+                                </form>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <span class="text-muted-foreground">—</span>
+                        )}
+                      </td>
+
+                      <td class="py-3.5 pl-4 text-right">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          class="open-override-btn"
+                          data-shift-id={row.employeeShiftId}
+                          data-employee-name={row.employeeName}
+                          data-shift-date={row.shiftDate}
+                          data-status={row.status ?? 'CLOCKED_OUT'}
+                          data-clock-in={row.clockInAt ? formatTime(row.clockInAt) : row.startTime.slice(0, 5)}
+                          data-clock-out={row.clockOutAt ? formatTime(row.clockOutAt) : row.endTime.slice(0, 5)}
+                          data-note={row.adminNote ?? ''}
+                        >
+                          Override
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+
+    <!-- Manual Override Modal -->
+    <dialog
+      id="overrideModal"
+      class="m-auto w-full max-w-md rounded-2xl border border-border bg-card p-6 text-foreground shadow-xl backdrop:bg-black/60"
+    >
+      <div class="flex items-start justify-between mb-4">
+        <div>
+          <h2 class="text-lg font-semibold">Manual Attendance Override</h2>
+          <p id="overrideSubtitle" class="text-xs text-muted-foreground"></p>
+        </div>
+        <button
+          type="button"
+          id="closeOverrideBtn"
+          class="cursor-pointer rounded px-2 py-1 text-sm text-muted-foreground hover:bg-muted"
+        >
+          ✕
+        </button>
+      </div>
+
+      <form method="POST" action={actions.attendance.overrideAttendanceLog} class="space-y-4">
+        <input type="hidden" id="overrideShiftId" name="employeeShiftId" value="" />
+
+        <div>
+          <label for="overrideStatus" class="block text-xs font-medium text-foreground mb-1">
+            Status
+          </label>
+          <select
+            id="overrideStatus"
+            name="status"
+            class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+          >
+            <option value="CLOCKED_OUT">CLOCKED_OUT</option>
+            <option value="CLOCKED_IN">CLOCKED_IN</option>
+            <option value="MISSING_CLOCK_OUT">MISSING_CLOCK_OUT</option>
+            <option value="EXCUSED">EXCUSED</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="overrideClockIn" class="block text-xs font-medium text-foreground mb-1">
+              Clock In ({businessTz})
+            </label>
+            <input
+              id="overrideClockIn"
+              name="clockInTime"
+              type="time"
+              class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            />
+          </div>
+
+          <div>
+            <label for="overrideClockOut" class="block text-xs font-medium text-foreground mb-1">
+              Clock Out ({businessTz})
+            </label>
+            <input
+              id="overrideClockOut"
+              name="clockOutTime"
+              type="time"
+              class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label for="overrideNote" class="block text-xs font-medium text-foreground mb-1">
+            Admin Note (Required for Audit Log)
+          </label>
+          <textarea
+            id="overrideNote"
+            name="adminNote"
+            rows={2}
+            required
+            placeholder="e.g. Camera blocked / GPS signal lost at entrance"
+            class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+          ></textarea>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" id="cancelOverrideBtn">
+            Cancel
+          </Button>
+          <Button type="submit">
+            Save Override
+          </Button>
+        </div>
+      </form>
+    </dialog>
   </AdminLayout>
 </AstroMainLayout>
 
+<script>
+  const modal = document.getElementById('overrideModal') as HTMLDialogElement | null;
+  const subtitleEl = document.getElementById('overrideSubtitle');
+  const shiftIdInput = document.getElementById('overrideShiftId') as HTMLInputElement | null;
+  const statusSelect = document.getElementById('overrideStatus') as HTMLSelectElement | null;
+  const clockInInput = document.getElementById('overrideClockIn') as HTMLInputElement | null;
+  const clockOutInput = document.getElementById('overrideClockOut') as HTMLInputElement | null;
+  const noteInput = document.getElementById('overrideNote') as HTMLTextAreaElement | null;
+  const closeBtn = document.getElementById('closeOverrideBtn');
+  const cancelBtn = document.getElementById('cancelOverrideBtn');
+
+  document.querySelectorAll<HTMLButtonElement>('.open-override-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!modal) return;
+      const shiftId = btn.dataset.shiftId || '';
+      const empName = btn.dataset.employeeName || '';
+      const shiftDate = btn.dataset.shiftDate || '';
+      const status = btn.dataset.status || 'CLOCKED_OUT';
+      const clockIn = btn.dataset.clockIn || '';
+      const clockOut = btn.dataset.clockOut || '';
+      const note = btn.dataset.note || '';
+
+      if (subtitleEl) subtitleEl.textContent = `${empName} • ${shiftDate}`;
+      if (shiftIdInput) shiftIdInput.value = shiftId;
+      if (statusSelect) statusSelect.value = status;
+      if (clockInInput) clockInInput.value = clockIn;
+      if (clockOutInput) clockOutInput.value = clockOut;
+      if (noteInput) noteInput.value = note;
+
+      modal.showModal();
+    });
+  });
+
+  closeBtn?.addEventListener('click', () => modal?.close());
+  cancelBtn?.addEventListener('click', () => modal?.close());
+</script>

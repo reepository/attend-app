@@ -40,6 +40,16 @@ export const auditLogActionEnum = pgEnum('action', [
   'OVERRIDE_ATTENDANCE',
   'EXPORT_CSV',
 ]);
+export const audioModeEnum = pgEnum('audio_mode', [
+  'CHIMES_ONLY',
+  'CHIMES_AND_VOICE',
+  'CUSTOM_AUDIO_FILES',
+  'SILENT_VISUAL_ONLY',
+]);
+export const earlyClockoutPolicyEnum = pgEnum('early_clockout_policy', [
+  'ALLOW_AND_FLAG',
+  'REQUIRE_ADMIN',
+]);
 
 export const adminTable = pgTable('admins', {
   id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
@@ -72,6 +82,11 @@ export const officeSettingTable = pgTable('officeSettings', {
   radiusMeters: integer('radius_meters').default(100),
   maxGPSAccuracyMeters: integer('max_gps_accuracy_meters').default(100),
   geofenceEnabled: boolean('geofence_enabled').default(true),
+  allowedIpCidrs: text('allowed_ip_cidrs'),
+  audioMode: audioModeEnum('audio_mode').default('CHIMES_ONLY').notNull(),
+  earlyClockoutPolicy: earlyClockoutPolicyEnum('early_clockout_policy')
+    .default('ALLOW_AND_FLAG')
+    .notNull(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });
 
@@ -81,6 +96,7 @@ export const employeeTable = pgTable('employees', {
   name: text('name').notNull(),
   personalToken: text('personal_token').unique().notNull(),
   allowOffsite: boolean('allow_offsite').default(false).notNull(),
+  biometricConsentAt: timestamp('biometric_consent_at'),
   isActive: boolean('is_active').default(true).notNull(),
   archivedAt: timestamp('archived_at'),
   createdAt: timestamp('created_at').defaultNow(),

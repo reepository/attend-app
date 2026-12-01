@@ -1,0 +1,55 @@
+---
+import { eq } from 'drizzle-orm';
+import { db } from '@/db';
+import { employeeTable } from '@/db/schema';
+import AstroMainLayout from '@/components/shared/layout.astro';
+import AttendanceScanner from '@/components/islands/AttendanceScanner.astro';
+import { getEffectiveOfficeSettings } from '@/lib/settings';
+
+const { token } = Astro.params;
+
+const [employee] = token
+  ? await db
+      .select({
+        id: employeeTable.id,
+        name: employeeTable.name,
+        employeeCode: employeeTable.employeeCode,
+        allowOffsite: employeeTable.allowOffsite,
+        isActive: employeeTable.isActive,
+      })
+      .from(employeeTable)
+      .where(eq(employeeTable.personalToken, token))
+      .limit(1)
+  : [];
+
+const settings = employee?.isActive ? await getEffectiveOfficeSettings() : null;
+---
+
+<AstroMainLayout title="Employee Check-In" noindex={true}>
+  <main class="flex flex-1 items-center justify-center bg-muted px-4 py-10">
+    {!employee || !employee.isActive || !settings || !token ? (
+      <div class="w-full max-w-md rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">
+        <h1 class="text-xl font-bold text-red-700">Invalid Check-In Link</h1>
+        <p class="mt-2 text-sm text-slate-600">
+          This personal attendance link is invalid, expired, or your account has been archived. Please contact your administrator.
+        </p>
+      </div>
+    ) : (
+      <AttendanceScanner
+        mode="PERSONAL"
+        token={token}
+        title={`Welcome, ${employee.name}`}
+        subtitle={`Employee ID: ${employee.employeeCode}`}
+        officeName={settings.officeName}
+        geofenceEnabled={settings.geofenceEnabled}
+        officeLat={settings.latitude}
+        officeLng={settings.longitude}
+        officeRadiusMeters={settings.radiusMeters}
+        allowOffsite={employee.allowOffsite}
+        audioMode={settings.audioMode}
+        audioVolume={settings.audioVolume}
+      />
+    )}
+  </main>
+</AstroMainLayout>
+

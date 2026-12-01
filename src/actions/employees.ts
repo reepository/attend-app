@@ -2,8 +2,14 @@ import { ActionError, defineAction } from 'astro:actions';
 import { z } from 'astro/zod';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
-import { employeeTable } from '@/db/schema';
+import {
+  auditLogsTable,
+  employeeFaceEmbeddingTable,
+  employeeTable,
+} from '@/db/schema';
 import { generateToken } from '@/lib/auth';
+import { encryptEmbedding } from '@/lib/crypto';
+import { getFaceModelVersion, normalizeVector } from '@/lib/face';
 
 const requireAdmin = (locals: App.Locals) => {
   if (!locals.admin) {
@@ -173,6 +179,119 @@ export const employeeActions = {
       }
 
       return { success: true, employee: updated };
+    },
+  }),
+
+  /**
+   * 5. Enroll 3-5 encrypted face embeddings for an employee (JSON payload)
+   */
+  enrollEmployeeFace: defineAction({
+    accept: 'json',
+    input: z.object({
+      employeeId: z.number().int().positive(),
+      consentAccepted: z.literal(true),
+      samples: z
+        .array(
+          z.object({
+            label: z.string().min(1).max(40),
+            vector: z
+              .array(z.number().finite())
+              .min(64)
+              .max(2048),
+          })
+        )
+        .min(3, 'At least 3 face samples are required')
+        .max(5, 'Maximum 5 face samples allowed'),
+    }),
+    handler: async (input, context) => {
+      const admin = requireAdmin(context.locals);
+
+      const [employee] = await db
+        .select({ id: employeeTable.id, name: employeeTable.name })
+        .from(employeeTable)
+        .where(eq(employeeTable.id, input.employeeId))
+        .limit(1);
+
+      if (!employee) {
+        throw new ActionError({
+          code: 'NOT_FOUND',
+          message: 'Employee not found.',
+        });
+      }
+
+      const modelVersion = getFaceModelVersion();
+      const encryptedRows = input.samples.map((sample) => {
+        const normalized = normalizeVector(sample.vector);
+        const encrypted = encryptEmbedding(normalized);
+        return {
+          employeeId: input.employeeId,
+          embeddingCiphertext: encrypted.ciphertext,
+          encryptionIv: encrypted.iv,
+          encryptionTag: encrypted.tag,
+          modelVersion,
+          sampleLabel: sample.label,
+        };
+      });
+
+      await db
+        .delete(employeeFaceEmbeddingTable)
+        .where(eq(employeeFaceEmbeddingTable.employeeId, input.employeeId));
+
+      await db.insert(employeeFaceEmbeddingTable).values(encryptedRows);
+
+      await db
+        .update(employeeTable)
+        .set({ biometricConsentAt: new Date() })
+        .where(eq(employeeTable.id, input.employeeId));
+
+      await db.insert(auditLogsTable).values({
+        actorAdminId: admin.id,
+        action: 'ENROLL_FACE',
+        targetType: 'employee',
+        targetId: String(input.employeeId),
+        metadata: {
+          sampleCount: encryptedRows.length,
+          modelVersion,
+        },
+      });
+
+      return {
+        success: true,
+        employeeName: employee.name,
+        sampleCount: encryptedRows.length,
+      };
+    },
+  }),
+
+  /**
+   * 6. Permanently wipe an employee's biometric face embeddings (UU PDP / GDPR erasure)
+   */
+  wipeEmployeeFace: defineAction({
+    accept: 'form',
+    input: z.object({
+      employeeId: z.coerce.number().int().positive(),
+    }),
+    handler: async (input, context) => {
+      const admin = requireAdmin(context.locals);
+
+      await db
+        .delete(employeeFaceEmbeddingTable)
+        .where(eq(employeeFaceEmbeddingTable.employeeId, input.employeeId));
+
+      await db
+        .update(employeeTable)
+        .set({ biometricConsentAt: null })
+        .where(eq(employeeTable.id, input.employeeId));
+
+      await db.insert(auditLogsTable).values({
+        actorAdminId: admin.id,
+        action: 'DELETE_FACE',
+        targetType: 'employee',
+        targetId: String(input.employeeId),
+        metadata: { reason: 'admin-wipe' },
+      });
+
+      return { success: true };
     },
   }),
 };

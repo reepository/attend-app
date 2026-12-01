@@ -1,0 +1,44 @@
+---
+import AstroMainLayout from '@/components/shared/layout.astro';
+import AttendanceScanner from '@/components/islands/AttendanceScanner.astro';
+import { verifyTimingSafeToken } from '@/lib/auth';
+import { getEffectiveOfficeSettings } from '@/lib/settings';
+
+const token = Astro.url.searchParams.get('token') ?? '';
+const expectedToken =
+  import.meta.env?.KIOSK_ACCESS_TOKEN ?? process.env.KIOSK_ACCESS_TOKEN ?? '';
+
+const isAuthorized = Boolean(
+  expectedToken && token && verifyTimingSafeToken(token, expectedToken)
+);
+
+const settings = isAuthorized ? await getEffectiveOfficeSettings() : null;
+---
+
+<AstroMainLayout title="Kiosk Check-In" noindex={true}>
+  <main class="flex flex-1 items-center justify-center bg-muted px-4 py-10">
+    {!isAuthorized || !settings ? (
+      <div class="w-full max-w-md rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">
+        <h1 class="text-xl font-bold text-red-700">Unauthorized Kiosk Link</h1>
+        <p class="mt-2 text-sm text-slate-600">
+          This kiosk URL is missing or has an invalid access token. Please ask an administrator for the current kiosk link.
+        </p>
+      </div>
+    ) : (
+      <AttendanceScanner
+        mode="KIOSK"
+        token={token}
+        title="Office Attendance Kiosk"
+        subtitle="Stand in front of the camera and verify your face to clock in or out."
+        officeName={settings.officeName}
+        geofenceEnabled={settings.geofenceEnabled}
+        officeLat={settings.latitude}
+        officeLng={settings.longitude}
+        officeRadiusMeters={settings.radiusMeters}
+        audioMode={settings.audioMode}
+        audioVolume={settings.audioVolume}
+      />
+    )}
+  </main>
+</AstroMainLayout>
+

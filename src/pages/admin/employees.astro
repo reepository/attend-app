@@ -6,6 +6,7 @@ import { employeeFaceEmbeddingTable, employeeTable } from '@/db/schema';
 
 import AstroMainLayout from '@/components/shared/layout.astro';
 import AdminLayout from '@/components/shared/admin-layout.astro';
+import FaceEnrollModal from '@/components/islands/FaceEnrollModal.astro';
 import Button from '@/components/ui/button.astro';
 import {
   Card,
@@ -21,9 +22,14 @@ const createResult = Astro.getActionResult(actions.employees.createEmployee);
 const updateResult = Astro.getActionResult(actions.employees.updateEmployee);
 const rotateResult = Astro.getActionResult(actions.employees.rotateEmployeeToken);
 const archiveResult = Astro.getActionResult(actions.employees.toggleArchiveEmployee);
+const wipeResult = Astro.getActionResult(actions.employees.wipeEmployeeFace);
 
 const actionError =
-  createResult?.error || updateResult?.error || rotateResult?.error || archiveResult?.error;
+  createResult?.error ||
+  updateResult?.error ||
+  rotateResult?.error ||
+  archiveResult?.error ||
+  wipeResult?.error;
 
 // Fetch all employees with their enrolled face sample count
 const employees = await db
@@ -153,6 +159,26 @@ const employees = await db
                             type="button"
                             variant="outline"
                             size="sm"
+                            class="enroll-face-btn"
+                            data-employee-id={emp.id}
+                            data-employee-name={emp.name}
+                          >
+                            {emp.faceSampleCount > 0 ? 'Re-enroll Face' : 'Enroll Face'}
+                          </Button>
+
+                          {emp.faceSampleCount > 0 && (
+                            <form method="POST" action={actions.employees.wipeEmployeeFace}>
+                              <input type="hidden" name="employeeId" value={emp.id} />
+                              <Button type="submit" variant="outline" size="sm">
+                                Wipe Face
+                              </Button>
+                            </form>
+                          )}
+
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
                             class="copy-link-btn"
                             data-link={personalPath}
                           >
@@ -255,6 +281,8 @@ const employees = await db
         </CardFooter>
       </Card>
     </div>
+
+    <FaceEnrollModal />
   </AdminLayout>
 </AstroMainLayout>
 

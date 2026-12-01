@@ -1,0 +1,459 @@
+---
+import type { AudioMode } from '@/lib/audio';
+
+interface Props {
+  mode: 'KIOSK' | 'PERSONAL';
+  token: string;
+  title: string;
+  subtitle: string;
+  officeName: string;
+  geofenceEnabled: boolean;
+  officeLat: number | null;
+  officeLng: number | null;
+  officeRadiusMeters: number;
+  allowOffsite?: boolean;
+  audioMode: AudioMode;
+  audioVolume: number;
+}
+
+const props = Astro.props;
+---
+
+<div
+  id="attendanceScannerRoot"
+  data-mode={props.mode}
+  data-token={props.token}
+  data-geofence-enabled={props.geofenceEnabled ? 'true' : 'false'}
+  data-office-lat={props.officeLat ?? ''}
+  data-office-lng={props.officeLng ?? ''}
+  data-office-radius={props.officeRadiusMeters}
+  data-allow-offsite={props.allowOffsite ? 'true' : 'false'}
+  data-audio-mode={props.audioMode}
+  data-audio-volume={props.audioVolume}
+  class="w-full max-w-2xl mx-auto space-y-4"
+>
+  <!-- Top Header + Sound Controls -->
+  <div class="rounded-2xl border border-border bg-card p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <span class="inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+        {props.mode === 'KIOSK' ? 'Shared Kiosk' : 'Personal Check-In'} • {props.officeName}
+      </span>
+      <h1 class="mt-1.5 text-xl font-bold text-foreground">{props.title}</h1>
+      <p class="text-sm text-muted-foreground">{props.subtitle}</p>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        id="toggleMuteBtn"
+        class="cursor-pointer rounded-lg border border-input bg-background px-3 py-1.5 text-xs font-medium hover:bg-accent"
+      >
+        Sound: On
+      </button>
+    </div>
+  </div>
+
+  <!-- Live Location / Geofence Status Pill -->
+  <div
+    id="gpsStatusCard"
+    class="rounded-xl border border-border bg-card px-4 py-3 text-sm flex items-center justify-between gap-3"
+  >
+    <span id="gpsStatusText" class="text-muted-foreground">
+      Checking location permissions...
+    </span>
+    <span id="gpsBadge" class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+      GPS Pending
+    </span>
+  </div>
+
+  <!-- Camera Viewport -->
+  <div class="relative aspect-video w-full overflow-hidden rounded-2xl border border-border bg-slate-950 shadow-sm">
+    <video
+      id="scannerVideo"
+      autoplay
+      playsinline
+      muted
+      class="h-full w-full object-cover -scale-x-100"
+    ></video>
+
+    <div class="absolute inset-x-4 bottom-4 flex items-center justify-between gap-3 rounded-xl bg-black/75 px-4 py-2.5 text-white backdrop-blur-sm">
+      <span id="scannerPrompt" class="text-sm font-medium">
+        Tap "Start Scanner" to activate camera & audio.
+      </span>
+      <span id="livenessPill" class="hidden rounded-full bg-indigo-500/30 px-2.5 py-0.5 text-xs font-semibold text-indigo-200">
+        Liveness
+      </span>
+    </div>
+  </div>
+
+  <!-- Result Banner (shown after server commit) -->
+  <div id="resultBanner" class="hidden rounded-2xl border p-4 shadow-sm">
+    <div id="resultTitle" class="text-base font-bold"></div>
+    <div id="resultDetail" class="mt-1 text-sm"></div>
+  </div>
+
+  <!-- Action Buttons -->
+  <div class="flex items-center justify-center gap-3">
+    <button
+      type="button"
+      id="startScannerBtn"
+      class="cursor-pointer rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-50"
+    >
+      Start Scanner
+    </button>
+
+    <button
+      type="button"
+      id="scanNowBtn"
+      disabled
+      class="cursor-pointer rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
+    >
+      Verify Face & Clock In / Out
+    </button>
+  </div>
+</div>
+
+<script>
+  import { actions } from 'astro:actions';
+  import Human from '@vladmandic/human';
+  import {
+    getLocalMuteState,
+    playAttendanceCue,
+    setLocalMuteState,
+    unlockAudio,
+    type AudioCueType,
+    type AudioMode,
+  } from '@/lib/audio';
+  import { calculateHaversineDistanceMeters } from '@/lib/geo';
+
+  const root = document.getElementById('attendanceScannerRoot');
+  if (root) {
+    const mode = root.dataset.mode as 'KIOSK' | 'PERSONAL';
+    const token = root.dataset.token || '';
+    const geofenceEnabled = root.dataset.geofenceEnabled === 'true';
+    const allowOffsite = root.dataset.allowOffsite === 'true';
+    const officeLat = root.dataset.officeLat ? Number(root.dataset.officeLat) : null;
+    const officeLng = root.dataset.officeLng ? Number(root.dataset.officeLng) : null;
+    const officeRadius = Number(root.dataset.officeRadius || '100');
+    const audioMode = (root.dataset.audioMode || 'CHIMES_ONLY') as AudioMode;
+    const audioVolume = Number(root.dataset.audioVolume || '0.8');
+
+    const videoEl = document.getElementById('scannerVideo') as HTMLVideoElement | null;
+    const gpsStatusText = document.getElementById('gpsStatusText');
+    const gpsBadge = document.getElementById('gpsBadge');
+    const scannerPrompt = document.getElementById('scannerPrompt');
+    const livenessPill = document.getElementById('livenessPill');
+    const resultBanner = document.getElementById('resultBanner');
+    const resultTitle = document.getElementById('resultTitle');
+    const resultDetail = document.getElementById('resultDetail');
+    const startBtn = document.getElementById('startScannerBtn') as HTMLButtonElement | null;
+    const scanBtn = document.getElementById('scanNowBtn') as HTMLButtonElement | null;
+    const muteBtn = document.getElementById('toggleMuteBtn') as HTMLButtonElement | null;
+
+    let currentCoords: { lat: number; lng: number; accuracy: number } | null = null;
+    let humanInstance: Human | null = null;
+    let mediaStream: MediaStream | null = null;
+    let isScanning = false;
+
+    const refreshMuteUI = () => {
+      const muted = getLocalMuteState();
+      if (muteBtn) {
+        muteBtn.textContent = muted ? 'Sound: Muted' : 'Sound: On';
+      }
+    };
+    refreshMuteUI();
+
+    muteBtn?.addEventListener('click', async () => {
+      const nextMuted = !getLocalMuteState();
+      setLocalMuteState(nextMuted);
+      if (!nextMuted) await unlockAudio();
+      refreshMuteUI();
+    });
+
+    const showResult = (
+      variant: 'success' | 'warning' | 'error',
+      title: string,
+      detail: string
+    ) => {
+      if (!resultBanner || !resultTitle || !resultDetail) return;
+      resultTitle.textContent = title;
+      resultDetail.textContent = detail;
+
+      const styles = {
+        success: 'rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900',
+        warning: 'rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900',
+        error: 'rounded-2xl border border-red-200 bg-red-50 p-4 text-red-900',
+      };
+      resultBanner.className = styles[variant];
+    };
+
+    // Start watching GPS position
+    if (allowOffsite || !geofenceEnabled) {
+      if (gpsStatusText) {
+        gpsStatusText.textContent = allowOffsite
+          ? 'Offsite check-in enabled for your account.'
+          : 'Office geofencing is currently disabled.';
+      }
+      if (gpsBadge) {
+        gpsBadge.textContent = 'Location Exempt';
+        gpsBadge.className =
+          'rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700';
+      }
+    } else if ('geolocation' in navigator) {
+      navigator.geolocation.watchPosition(
+        (pos) => {
+          currentCoords = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracy: pos.coords.accuracy,
+          };
+
+          if (officeLat !== null && officeLng !== null) {
+            const dist = Math.round(
+              calculateHaversineDistanceMeters(
+                currentCoords.lat,
+                currentCoords.lng,
+                officeLat,
+                officeLng
+              )
+            );
+            const inside = dist <= officeRadius;
+            if (gpsStatusText) {
+              gpsStatusText.textContent = inside
+                ? `You are ${dist}m from Office (Inside Zone, ±${Math.round(currentCoords.accuracy)}m)`
+                : `Outside Office Area (${dist}m away; max ${officeRadius}m)`;
+            }
+            if (gpsBadge) {
+              gpsBadge.textContent = inside ? 'Inside Zone' : 'Outside Zone';
+              gpsBadge.className = inside
+                ? 'rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700'
+                : 'rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700';
+            }
+          }
+        },
+        (err) => {
+          if (gpsStatusText) {
+            gpsStatusText.textContent = `Location unavailable: ${err.message}. Enable Location Services.`;
+          }
+          if (gpsBadge) {
+            gpsBadge.textContent = 'GPS Error';
+            gpsBadge.className =
+              'rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700';
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+      );
+    }
+
+    const getHuman = async (): Promise<Human> => {
+      if (!humanInstance) {
+        humanInstance = new Human({
+          modelBasePath: '/models/',
+          face: {
+            enabled: true,
+            detector: { enabled: true, maxDetected: 3, minConfidence: 0.75 },
+            mesh: { enabled: true },
+            description: { enabled: true },
+            emotion: { enabled: false },
+            iris: { enabled: false },
+            antispoof: { enabled: false },
+            liveness: { enabled: false },
+          },
+          body: { enabled: false },
+          hand: { enabled: false },
+          object: { enabled: false },
+          gesture: { enabled: false },
+        });
+        await humanInstance.load();
+      }
+      return humanInstance;
+    };
+
+    startBtn?.addEventListener('click', async () => {
+      await unlockAudio();
+      if (scannerPrompt) scannerPrompt.textContent = 'Starting camera & loading face model...';
+      if (startBtn) startBtn.disabled = true;
+
+      try {
+        const [, stream] = await Promise.all([
+          getHuman(),
+          navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false,
+          }),
+        ]);
+
+        mediaStream = stream;
+        if (videoEl) {
+          videoEl.srcObject = stream;
+          await videoEl.play();
+        }
+        if (scannerPrompt) {
+          scannerPrompt.textContent = 'Camera ready. Click "Verify Face & Clock In / Out".';
+        }
+        if (scanBtn) scanBtn.disabled = false;
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Unable to access webcam.';
+        showResult('error', 'Camera Error', msg);
+        await playAttendanceCue('SYSTEM_ERROR', {
+          mode: audioMode,
+          volume: audioVolume,
+          spokenMessage: 'Camera error, please check permissions.',
+        });
+        if (startBtn) startBtn.disabled = false;
+      }
+    });
+
+    scanBtn?.addEventListener('click', async () => {
+      if (isScanning || !videoEl || !mediaStream) return;
+      isScanning = true;
+      await unlockAudio();
+
+      if (scanBtn) scanBtn.disabled = true;
+
+      try {
+        const human = await getHuman();
+
+        // Lightweight active liveness: check two frames 450ms apart for natural micro-movement
+        if (livenessPill) livenessPill.classList.remove('hidden');
+        if (scannerPrompt) {
+          scannerPrompt.textContent = 'Hold steady & blink or turn slightly...';
+        }
+
+        const frame1 = await human.detect(videoEl);
+        await new Promise((r) => setTimeout(r, 450));
+        const frame2 = await human.detect(videoEl);
+
+        if (!frame2.face || frame2.face.length === 0) {
+          showResult(
+            'warning',
+            'No Face Detected',
+            'Please center your face in front of the camera in good lighting.'
+          );
+          await playAttendanceCue('FACE_NOT_RECOGNIZED', {
+            mode: audioMode,
+            volume: audioVolume,
+            spokenMessage: 'Face not recognized, please look at the camera.',
+          });
+          return;
+        }
+
+        // Crowded kiosk guard: reject if 2+ similarly sized foreground faces are in frame
+        if (frame2.face.length > 1) {
+          const sorted = [...frame2.face].sort(
+            (a, b) => b.box[2] * b.box[3] - a.box[2] * a.box[3]
+          );
+          const largestArea = sorted[0].box[2] * sorted[0].box[3];
+          const secondArea = sorted[1].box[2] * sorted[1].box[3];
+          if (secondArea > largestArea * 0.55) {
+            showResult(
+              'warning',
+              'Multiple Faces Detected',
+              'Please step forward alone in front of the camera.'
+            );
+            await playAttendanceCue('AMBIGUOUS_FACE', {
+              mode: audioMode,
+              volume: audioVolume,
+              spokenMessage: 'Please step forward alone and try again.',
+            });
+            return;
+          }
+        }
+
+        const primaryFace1 = frame1.face?.[0];
+        const primaryFace2 = frame2.face[0];
+
+        if (!primaryFace2.embedding || primaryFace2.embedding.length === 0) {
+          showResult(
+            'warning',
+            'Low Quality Scan',
+            'Move slightly closer to the camera and try again.'
+          );
+          await playAttendanceCue('FACE_NOT_RECOGNIZED', {
+            mode: audioMode,
+            volume: audioVolume,
+          });
+          return;
+        }
+
+        // Basic liveness delta check if both frames had landmarks
+        if (primaryFace1?.box && primaryFace2.box) {
+          const dx = Math.abs(primaryFace1.box[0] - primaryFace2.box[0]);
+          const dy = Math.abs(primaryFace1.box[1] - primaryFace2.box[1]);
+          const yaw1 = primaryFace1.rotation?.angle?.yaw ?? 0;
+          const yaw2 = primaryFace2.rotation?.angle?.yaw ?? 0;
+          const dYaw = Math.abs(yaw1 - yaw2);
+
+          if (dx === 0 && dy === 0 && dYaw === 0) {
+            showResult(
+              'warning',
+              'Liveness Check Needed',
+              'Please blink or move your head slightly while scanning.'
+            );
+            await playAttendanceCue('LIVENESS_FAILED', {
+              mode: audioMode,
+              volume: audioVolume,
+              spokenMessage: 'Please blink or turn your head slightly.',
+            });
+            return;
+          }
+        }
+
+        if (scannerPrompt) scannerPrompt.textContent = 'Verifying with server...';
+
+        const { data, error } = await actions.attendance.submitAttendancePunch({
+          mode,
+          token,
+          vector: Array.from(primaryFace2.embedding),
+          latitude: currentCoords?.lat ?? null,
+          longitude: currentCoords?.lng ?? null,
+          accuracyMeters: currentCoords?.accuracy ?? null,
+        });
+
+        if (error) {
+          showResult('error', 'Verification Error', error.message);
+          await playAttendanceCue('SYSTEM_ERROR', {
+            mode: audioMode,
+            volume: audioVolume,
+            spokenMessage: 'System error, please try again.',
+          });
+          return;
+        }
+
+        const cue = data.cueType as AudioCueType;
+        if (data.ok) {
+          const title =
+            'employeeName' in data && data.employeeName
+              ? `${data.employeeName} — ${data.action.replace('_', ' ')}`
+              : data.action;
+          const distText =
+            data.distanceMeters !== null && data.distanceMeters !== undefined
+              ? ` • ${data.distanceMeters}m from office`
+              : '';
+          showResult('success', title, `${data.message}${distText}`);
+          await playAttendanceCue(cue, {
+            mode: audioMode,
+            volume: audioVolume,
+            spokenMessage: data.message,
+          });
+        } else {
+          showResult('error', 'Check-In Rejected', data.message);
+          await playAttendanceCue(cue, {
+            mode: audioMode,
+            volume: audioVolume,
+            spokenMessage: data.message,
+          });
+        }
+      } finally {
+        isScanning = false;
+        if (livenessPill) livenessPill.classList.add('hidden');
+        if (scannerPrompt) {
+          scannerPrompt.textContent = 'Ready for next scan.';
+        }
+        if (scanBtn) scanBtn.disabled = false;
+      }
+    });
+  }
+</script>
+
