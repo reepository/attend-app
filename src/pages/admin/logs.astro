@@ -156,7 +156,7 @@ const exportQuery = new URLSearchParams({
                 name="from"
                 type="date"
                 value={fromDate}
-                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground [color-scheme:light] dark:[color-scheme:dark]"
               />
             </div>
 
@@ -169,7 +169,7 @@ const exportQuery = new URLSearchParams({
                 name="to"
                 type="date"
                 value={toDate}
-                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground [color-scheme:light] dark:[color-scheme:dark]"
               />
             </div>
 
@@ -180,7 +180,7 @@ const exportQuery = new URLSearchParams({
               <select
                 id="employeeId"
                 name="employeeId"
-                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground [color-scheme:light] dark:[color-scheme:dark]"
               >
                 <option value="">All Employees</option>
                 {employees.map((emp) => (
@@ -198,7 +198,7 @@ const exportQuery = new URLSearchParams({
               <select
                 id="status"
                 name="status"
-                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+                class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground [color-scheme:light] dark:[color-scheme:dark]"
               >
                 <option value="">All Statuses</option>
                 <option value="CLOCKED_IN" selected={statusFilter === 'CLOCKED_IN'}>
