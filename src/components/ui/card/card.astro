@@ -1,9 +1,9 @@
 ---
+import { cn } from '@/lib/utils';
+
 const { class: className = '' } = Astro.props;
 ---
 
-<article
-  class:list={['bg-card rounded-lg p-4 flex flex-col gap-6 border border-border', className]}
->
+<article class={cn('bg-card rounded-xl flex flex-col border border-border', className)}>
   <slot />
 </article>

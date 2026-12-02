@@ -1,0 +1,318 @@
+import { type ComponentPropsWithoutRef, type ReactNode } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  Columns3,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Button } from './button';
+import { Input } from './input';
+import { Popover } from './popover';
+
+type DataTableProps = ComponentPropsWithoutRef<'table'>;
+type DataTableHeaderProps = ComponentPropsWithoutRef<'thead'>;
+type DataTableBodyProps = ComponentPropsWithoutRef<'tbody'>;
+type DataTableRowProps = ComponentPropsWithoutRef<'tr'>;
+type DataTableDataProps = ComponentPropsWithoutRef<'td'>;
+
+export interface DataTableHeadProps extends ComponentPropsWithoutRef<'th'> {
+  sortable?: boolean;
+  sortDirection?: 'asc' | 'desc' | false;
+  onSort?: (event?: unknown) => void;
+}
+
+export interface DataTableColumnToggle {
+  id: string;
+  label: string;
+  visible: boolean;
+  canHide: boolean;
+  onToggle: () => void;
+}
+
+export interface DataTableToolbarProps {
+  searchValue: string;
+  onSearchChange: (value: string) => void;
+  searchPlaceholder?: string;
+  columns?: DataTableColumnToggle[];
+  isFetching?: boolean;
+  onRefresh?: () => void;
+  rightSlot?: ReactNode;
+}
+
+export interface DataTablePaginationProps {
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+  isFetching?: boolean;
+  onPageChange: (page: number) => void;
+  onPageSizeChange?: (pageSize: number) => void;
+  pageSizeOptions?: number[];
+}
+
+function DataTableRoot({ className, children, ...props }: DataTableProps) {
+  return (
+    <table
+      className={cn(
+        'w-full rounded-lg border-separate border-spacing-0 border border-border flex flex-col overflow-hidden',
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </table>
+  );
+}
+
+export function DataTableHeader({ className, children, ...props }: DataTableHeaderProps) {
+  return (
+    <thead className={cn('flex w-full border-b border-border bg-muted/60', className)} {...props}>
+      {children}
+    </thead>
+  );
+}
+
+export function DataTableHead({
+  className,
+  children,
+  sortable = false,
+  sortDirection = false,
+  onSort,
+  ...props
+}: DataTableHeadProps) {
+  const SortIcon =
+    sortDirection === 'asc' ? ArrowUp : sortDirection === 'desc' ? ArrowDown : ArrowUpDown;
+
+  return (
+    <th
+      className={cn(
+        'relative group flex-1 line-clamp-1 flex items-center gap-1.5 truncate text-sm font-normal text-left text-muted-foreground p-2 px-4 border-r border-border last:border-r-0',
+        sortable &&
+          'cursor-pointer select-none hover:bg-muted/80 hover:text-foreground transition-colors',
+        className
+      )}
+      onClick={sortable ? onSort : undefined}
+      {...props}
+    >
+      <div className="flex items-center gap-1.5 w-full min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 truncate">{children}</div>
+      </div>
+      {sortable && (
+        <span className="pointer-events-none absolute top-0 right-0 bottom-0 aspect-square flex items-center justify-center bg-linear-to-r from-transparent via-muted/60 to-muted/60 group-hover:via-muted/80 group-hover:to-muted/80 transition-colors">
+          <SortIcon
+            className={cn(
+              'size-3.5 shrink-0',
+              sortDirection
+                ? 'text-foreground'
+                : 'text-muted-foreground/60 group-hover:text-foreground'
+            )}
+          />
+        </span>
+      )}
+    </th>
+  );
+}
+
+export function DataTableBody({ className, children, ...props }: DataTableBodyProps) {
+  return (
+    <tbody className={cn('', className)} {...props}>
+      {children}
+    </tbody>
+  );
+}
+
+export function DataTableRow({ className, children, ...props }: DataTableRowProps) {
+  return (
+    <tr className={cn('flex w-full border-b border-border last:border-b-0', className)} {...props}>
+      {children}
+    </tr>
+  );
+}
+
+export function DataTableData({ className, children, ...props }: DataTableDataProps) {
+  return (
+    <td
+      className={cn(
+        'flex-1 text-sm font-normal text-left flex items-center text-foreground p-2 px-4 border-r border-border last:border-r-0 hover:bg-muted/50',
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </td>
+  );
+}
+
+export function DataTableToolbar({
+  searchValue,
+  onSearchChange,
+  searchPlaceholder = 'Search...',
+  columns = [],
+  isFetching = false,
+  onRefresh,
+  rightSlot,
+}: DataTableToolbarProps) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div className="flex items-center gap-2 flex-1 min-w-56">
+        <div className="relative flex-1 w-full max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          <Input
+            type="text"
+            value={searchValue}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder={searchPlaceholder}
+            className="w-full pl-9 pr-8"
+          />
+          {searchValue && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => onSearchChange('')}
+              aria-label="Clear search"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </Button>
+          )}
+        </div>
+
+        {onRefresh && (
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={onRefresh}
+            disabled={isFetching}
+            aria-label="Refresh table data"
+            title="Refresh"
+            className="h-9 w-9 shrink-0"
+          >
+            <RefreshCw
+              className={cn('size-4 text-muted-foreground', isFetching && 'animate-spin')}
+            />
+          </Button>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2">
+        {rightSlot}
+
+        {columns.length > 0 && (
+          <Popover>
+            <Popover.Trigger variant="outline" radius="lg" className="h-9 px-3 gap-1.5">
+              <Columns3 className="size-4 text-muted-foreground" />
+              <span>Columns</span>
+            </Popover.Trigger>
+
+            <Popover.Content align="end" className="w-48">
+              <div className="px-2 py-1 text-xs font-medium text-muted-foreground">
+                Toggle columns
+              </div>
+              {columns.map((col) => (
+                <label
+                  key={col.id}
+                  className={cn(
+                    'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-foreground hover:bg-muted cursor-pointer',
+                    !col.canHide && 'opacity-50 cursor-not-allowed'
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    checked={col.visible}
+                    disabled={!col.canHide}
+                    onChange={col.onToggle}
+                    className="size-3.5 rounded border-input"
+                  />
+                  <span className="truncate">{col.label}</span>
+                </label>
+              ))}
+            </Popover.Content>
+          </Popover>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function DataTablePagination({
+  page,
+  pageSize,
+  totalCount,
+  totalPages,
+  isFetching = false,
+  onPageChange,
+  onPageSizeChange,
+  pageSizeOptions = [10, 20, 50],
+}: DataTablePaginationProps) {
+  const startRow = totalCount === 0 ? 0 : (page - 1) * pageSize + 1;
+  const endRow = Math.min(totalCount, page * pageSize);
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 mt-3 text-sm text-foreground">
+      <div>
+        Showing {startRow}–{endRow} of {totalCount}
+      </div>
+
+      <div className="flex items-center gap-3">
+        {onPageSizeChange && (
+          <label className="flex items-center gap-2 text-sm">
+            <span>Rows</span>
+            <select
+              value={pageSize}
+              onChange={(e) => onPageSizeChange(Number(e.target.value))}
+              className="h-8.5 rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            >
+              {pageSizeOptions.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1 || isFetching}
+            onClick={() => onPageChange(page - 1)}
+          >
+            <ChevronLeft className="size-3.5" />
+            <span>Prev</span>
+          </Button>
+
+          <span className="px-2 text-sm font-medium text-foreground">
+            Page {page} / {totalPages}
+          </span>
+
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= totalPages || isFetching}
+            onClick={() => onPageChange(page + 1)}
+          >
+            <span>Next</span>
+            <ChevronRight className="size-3.5" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export const DataTable = Object.assign(DataTableRoot, {
+  Header: DataTableHeader,
+  Head: DataTableHead,
+  Body: DataTableBody,
+  Row: DataTableRow,
+  Data: DataTableData,
+  Toolbar: DataTableToolbar,
+  Pagination: DataTablePagination,
+});

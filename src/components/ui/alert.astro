@@ -1,0 +1,30 @@
+---
+import { TriangleExclamationPointIcon } from '@lucide/astro';
+import { cn } from '@/lib/utils';
+import type { HTMLAttributes } from 'astro/types';
+
+export type AlertVariant = 'error' | 'warning';
+
+interface Props extends HTMLAttributes<'div'> {
+  variant?: AlertVariant;
+}
+
+const { variant = 'error', class: className, ...props } = Astro.props;
+
+export const alertVariants: Record<AlertVariant, string> = {
+  error: 'bg-destructive/30 border-destructive/40 text-destructive',
+  warning: 'bg-amber-500/20 border-amber-500/40 text-amber-700 dark:text-amber-400',
+};
+---
+
+<div
+  role="alert"
+  class={cn('p-4 rounded-lg border text-sm flex gap-3', alertVariants[variant], className)}
+  {...props}
+>
+  <TriangleExclamationPointIcon class="size-4 stroke-[2.5px] shrink-0 mt-0.5" />
+  <div>
+    <slot />
+  </div>
+</div>
+

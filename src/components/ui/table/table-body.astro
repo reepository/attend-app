@@ -1,0 +1,12 @@
+---
+import { cn } from '@/lib/utils';
+import type { HTMLAttributes } from 'astro/types';
+
+type Props = HTMLAttributes<'tbody'>;
+
+const { class: className, ...props } = Astro.props;
+---
+
+<tbody class={cn('', className)} {...props}>
+  <slot />
+</tbody>

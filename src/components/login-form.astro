@@ -1,7 +1,7 @@
 ---
 import { actions } from 'astro:actions';
-import { TriangleExclamationPointIcon } from '@lucide/astro';
 
+import Alert from '@/components/ui/alert.astro';
 import Button from '@/components/ui/button.astro';
 import {
   Card,
@@ -16,23 +16,19 @@ import { Form, FormField, FormLabel, FormInput, FormFieldError } from '@/compone
 const result = Astro.getActionResult(actions.auth.loginAdmin);
 ---
 
-<Card class:list="w-full border-none p-0! bg-background!">
-  <CardHeader class="gap-4">
+<Card class:list="w-full border-none p-0! bg-background! gap-8!">
+  <CardHeader class="gap-4 p-0!">
     <CardTitle class="text-3xl">Login</CardTitle>
     <CardDescription>Login to your account to use the app</CardDescription>
   </CardHeader>
 
   {result?.error && (
-    <div class="p-4 rounded-lg bg-destructive/30 border border-destructive/40 text-sm text-destructive flex gap-3">
-      <TriangleExclamationPointIcon class="size-4 stroke-[2.5px] shrink-0 mt-0.5" />
-
-      <div>
-        <p>{result.error.message}</p>
-      </div>
-    </div>
+    <Alert variant="error">
+      <p>{result.error.message}</p>
+    </Alert>
   )}
 
-  <CardContent>
+  <CardContent class="p-0!">
     <Form id="setupForm" method="POST" action={actions.auth.loginAdmin} novalidate>
       <FormField>
         <FormLabel for="email">Email address</FormLabel>
@@ -56,7 +52,7 @@ const result = Astro.getActionResult(actions.auth.loginAdmin);
     </Form>
   </CardContent>
 
-  <CardFooter class="flex flex-col gap-2">
+  <CardFooter class="flex flex-col gap-2 p-0!">
     <Button type="submit" form="setupForm" class="w-full">
       Login
     </Button>

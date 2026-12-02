@@ -53,7 +53,7 @@ const isInitiallyCollapsed = Astro.cookies.get('sidebar-state')?.value === 'clos
   data-collapsed={isInitiallyCollapsed ? 'true' : undefined}
   data-active-class={activeLinkClass}
   data-inactive-class={inactiveLinkClass}
-  class="group w-70 data-[collapsed=true]:w-17.25 bg-muted border-r border-border flex flex-col justify-between shrink-0 transition-[width] duration-200 ease-in-out overflow-hidden"
+  class="group w-55 data-[collapsed=true]:w-17.25 bg-muted border-r border-border flex flex-col justify-between shrink-0 transition-[width] duration-200 ease-in-out overflow-hidden"
 >
   <div>
     <header class="p-5 flex items-center justify-between gap-6 relative min-h-17.5">
@@ -120,14 +120,22 @@ const isInitiallyCollapsed = Astro.cookies.get('sidebar-state')?.value === 'clos
 
   <footer class="p-5 px-3 border-t border-border">
     <div class="group-data-[collapsed=true]:p-0 group-data-[collapsed=true]:bg-transparent group-data-[collapsed=true]:border-none group-data-[collapsed=true]:ml-1 p-3 transition-all duration-150 ease-out rounded-xl flex justify-between gap-6 w-full bg-card border border-border relative">
-      <div class="flex items-center gap-3 pr-9">
-        <span class="upppercase text-sm bg-muted group-data-[collapsed=true]:bg-card text-muted-foreground border border-border rounded-md size-9 shrink-0 grid place-items-center">
+      <div class="flex items-center gap-2.5">
+        <span class="upppercase text-sm bg-muted group-data-[collapsed=true]:bg-card text-muted-foreground border border-border rounded-md size-8 shrink-0 grid place-items-center">
           {currentAdmin?.name?.charAt(0)}
         </span>
 
-        <div class="group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out">
-          <p class="text-sm text-foreground line-clamp-1 font-medium">{currentAdmin?.name}</p>
-          <p class="text-xs text-muted-foreground line-clamp-1 font-normal">
+        <div class="max-w-30 group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md transition-all duration-150 ease-out">
+          <p
+            title={currentAdmin?.name}
+            class="text-sm text-foreground line-clamp-1 truncate font-medium leading-5"
+          >
+            {currentAdmin?.name}
+          </p>
+          <p
+            title={currentAdmin?.email}
+            class="text-xs text-muted-foreground line-clamp-1 truncate font-normal leading-4"
+          >
             {currentAdmin?.email}
           </p>
         </div>

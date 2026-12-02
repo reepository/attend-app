@@ -1,0 +1,12 @@
+---
+import { cn } from '@/lib/utils';
+import type { HTMLAttributes } from 'astro/types';
+
+type Props = HTMLAttributes<'thead'>;
+
+const { class: className, ...props } = Astro.props;
+---
+
+<thead class={cn('flex w-full border-b border-border bg-muted/60', className)} {...props}>
+  <slot />
+</thead>

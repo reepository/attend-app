@@ -23,6 +23,7 @@ import {
 import { getTrustedClientIp, verifyOfficeLocation } from '@/lib/geo';
 import { calculateOvertime } from '@/lib/overtime';
 import { checkRateLimit } from '@/lib/rate-limit';
+import { fetchTodayRoster } from '@/lib/roster';
 import { getEffectiveOfficeSettings } from '@/lib/settings';
 import { localDateTimeToUtc, resolveAndRecordPunch } from '@/lib/shifts';
 
@@ -520,6 +521,40 @@ export const attendanceActions = {
       });
 
       return { success: true };
+    },
+  }),
+
+  /**
+   * Admin action: Paginated, sortable, searchable query for Today's Attendance Roster.
+   */
+  getTodayRoster: defineAction({
+    accept: 'json',
+    input: z.object({
+      page: z.number().int().min(1).default(1),
+      pageSize: z.number().int().min(1).max(100).default(10),
+      sortBy: z
+        .enum([
+          'employeeName',
+          'employeeCode',
+          'shiftName',
+          'startTime',
+          'status',
+          'punctuality',
+          'clockInAt',
+        ])
+        .default('startTime'),
+      sortDir: z.enum(['asc', 'desc']).default('asc'),
+      search: z.string().max(100).optional().default(''),
+    }),
+    handler: async (input, context) => {
+      if (!context.locals.admin) {
+        throw new ActionError({
+          code: 'UNAUTHORIZED',
+          message: 'Admin session required.',
+        });
+      }
+
+      return fetchTodayRoster(input);
     },
   }),
 };
