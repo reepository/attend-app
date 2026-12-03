@@ -150,13 +150,13 @@ const assignedShifts = await db
 
                   {assignedShifts.map((item) => (
                     <tr>
-                      <td class="py-3.5 pr-4 font-mono text-xs text-foreground">
+                      <td class="py-3.5 pr-4 text-xs text-foreground">
                         {item.shiftDate}
                       </td>
 
                       <td class="py-3.5 px-4">
                         <div class="font-medium text-foreground">{item.employeeName}</div>
-                        <div class="text-xs text-muted-foreground font-mono">
+                        <div class="text-xs text-muted-foreground">
                           {item.employeeCode}
                         </div>
                       </td>
@@ -357,7 +357,7 @@ const assignedShifts = await db
                     <tr>
                       <td class="py-3.5 pr-4 font-medium text-foreground">{shift.name}</td>
 
-                      <td class="py-3.5 px-4 font-mono text-xs text-foreground">
+                      <td class="py-3.5 px-4 text-xs text-foreground">
                         {shift.startTime.slice(0, 5)} – {shift.endTime.slice(0, 5)}
                         {shift.crossesMidnight && (
                           <span class="ml-1.5 rounded bg-indigo-50 px-1.5 py-0.5 text-[11px] font-sans font-medium text-indigo-700">

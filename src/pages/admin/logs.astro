@@ -259,25 +259,25 @@ const exportQuery = new URLSearchParams({
 
                   return (
                     <tr class={isMissingOut ? 'bg-red-50/40' : ''}>
-                      <td class="py-3.5 pr-4 font-mono text-xs text-foreground">
+                      <td class="py-3.5 pr-4 text-xs text-foreground">
                         {row.shiftDate}
                       </td>
 
                       <td class="py-3.5 px-4">
                         <div class="font-medium text-foreground">{row.employeeName}</div>
-                        <div class="text-xs text-muted-foreground font-mono">
+                        <div class="text-xs text-muted-foreground">
                           {row.employeeCode}
                         </div>
                       </td>
 
                       <td class="py-3.5 px-4">
                         <div class="font-medium text-foreground">{row.shiftName}</div>
-                        <div class="text-xs text-muted-foreground font-mono">
+                        <div class="text-xs text-muted-foreground">
                           {row.startTime.slice(0, 5)} – {row.endTime.slice(0, 5)}
                         </div>
                       </td>
 
-                      <td class="py-3.5 px-4 font-mono text-xs">
+                      <td class="py-3.5 px-4 text-xs">
                         <div>
                           In: {formatTime(row.clockInAt)} / Out: {formatTime(row.clockOutAt)}
                         </div>

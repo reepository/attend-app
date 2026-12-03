@@ -9,6 +9,7 @@ import {
 } from '@/db/schema';
 import { generateToken } from '@/lib/auth';
 import { encryptEmbedding } from '@/lib/crypto';
+import { fetchEmployeesDirectory } from '@/lib/employees';
 import { getFaceModelVersion, normalizeVector } from '@/lib/face';
 
 const requireAdmin = (locals: App.Locals) => {
@@ -292,6 +293,26 @@ export const employeeActions = {
       });
 
       return { success: true };
+    },
+  }),
+
+  /**
+   * 7. Paginated, sortable, searchable query for Employee Directory
+   */
+  getEmployeesDirectory: defineAction({
+    accept: 'json',
+    input: z.object({
+      page: z.number().int().min(1).default(1),
+      pageSize: z.number().int().min(1).max(100).default(10),
+      sortBy: z
+        .enum(['id', 'name', 'employeeCode', 'allowOffsite', 'faceSampleCount', 'isActive'])
+        .default('id'),
+      sortDir: z.enum(['asc', 'desc']).default('asc'),
+      search: z.string().max(100).optional().default(''),
+    }),
+    handler: async (input, context) => {
+      requireAdmin(context.locals);
+      return fetchEmployeesDirectory(input);
     },
   }),
 };

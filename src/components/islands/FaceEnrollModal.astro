@@ -40,7 +40,7 @@
         class="absolute inset-x-3 bottom-3 rounded-lg bg-black/70 px-3 py-2 text-xs text-white flex items-center justify-between"
       >
         <span id="enrollStepPrompt">Click "Start Camera" to begin.</span>
-        <span id="enrollSampleBadge" class="font-mono font-semibold text-indigo-300">0 / 3</span>
+        <span id="enrollSampleBadge" class="font-semibold text-indigo-300">0 / 3</span>
       </div>
     </div>
 
@@ -170,24 +170,26 @@
     return humanInstance;
   };
 
-  // Open modal from any .enroll-face-btn in employees.astro
-  document.querySelectorAll<HTMLButtonElement>('.enroll-face-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const empId = Number(btn.getAttribute('data-employee-id'));
-      const empName = btn.getAttribute('data-employee-name') || 'Employee';
-      if (!empId || !modal) return;
+  // Open modal from any .enroll-face-btn (delegated so paginated/filtered React rows work)
+  document.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement | null;
+    const btn = target?.closest('.enroll-face-btn') as HTMLButtonElement | null;
+    if (!btn) return;
 
-      activeEmployeeId = empId;
-      capturedSamples = [];
-      if (consentCheckbox) consentCheckbox.checked = false;
-      if (subtitleEl) {
-        subtitleEl.textContent = `Enrolling ${empName} — capture 3 face angles`;
-      }
-      if (promptEl) promptEl.textContent = 'Click "Start Camera" to begin.';
-      clearBanner();
-      updateProgressUI();
-      modal.showModal();
-    });
+    const empId = Number(btn.getAttribute('data-employee-id'));
+    const empName = btn.getAttribute('data-employee-name') || 'Employee';
+    if (!empId || !modal) return;
+
+    activeEmployeeId = empId;
+    capturedSamples = [];
+    if (consentCheckbox) consentCheckbox.checked = false;
+    if (subtitleEl) {
+      subtitleEl.textContent = `Enrolling ${empName} — capture 3 face angles`;
+    }
+    if (promptEl) promptEl.textContent = 'Click "Start Camera" to begin.';
+    clearBanner();
+    updateProgressUI();
+    modal.showModal();
   });
 
   closeBtn?.addEventListener('click', () => {

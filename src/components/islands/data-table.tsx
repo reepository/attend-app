@@ -60,7 +60,7 @@ function DataTableRoot({ className, children, ...props }: DataTableProps) {
   return (
     <table
       className={cn(
-        'w-full rounded-lg border-separate border-spacing-0 border border-border flex flex-col overflow-hidden',
+        'w-full rounded-lg border-separate border-spacing-0 border border-border flex flex-col',
         className
       )}
       {...props}

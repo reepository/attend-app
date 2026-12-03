@@ -243,13 +243,13 @@ const kioskToken =
         <CardContent class="space-y-4 text-sm">
           <div class="rounded-lg bg-muted p-3">
             <div class="text-xs text-muted-foreground">Business Timezone</div>
-            <div class="font-mono font-medium text-foreground mt-0.5">{businessTz}</div>
+            <div class="font-medium text-foreground mt-0.5">{businessTz}</div>
           </div>
 
           {kioskToken ? (
             <div class="space-y-2">
               <div class="text-xs text-muted-foreground">Kiosk URL</div>
-              <div class="rounded-lg border border-border bg-background p-2.5 font-mono text-xs text-foreground break-all">
+              <div class="rounded-lg border border-border bg-background p-2.5 text-xs text-foreground break-all">
                 /check-in/kiosk?token={kioskToken}
               </div>
               <div class="flex gap-2">
@@ -306,7 +306,7 @@ const kioskToken =
                   for="wipeConfirmation"
                   class="block text-xs font-medium text-foreground mb-1"
                 >
-                  Type <code class="font-mono font-bold text-red-600">WIPE EVERYTHING</code> to confirm
+                  Type <code class="font-bold text-red-600">WIPE EVERYTHING</code> to confirm
                 </label>
                 <input
                   id="wipeConfirmation"

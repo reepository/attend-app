@@ -10,12 +10,10 @@ import Appbar from '../appbar.astro';
   <div class="flex-1 flex flex-col min-w-0 min-h-0 bg-background">
     <Appbar />
 
-    <!-- Relative wrapper for scroll shadows + directional arrows -->
     <div
       id="admin-scroll-wrapper"
-      class="bg-muted/50 relative flex-1 min-h-0 flex flex-col overflow-hidden"
+      class="bg-muted/50 dark:bg-mauve-950 relative flex-1 min-h-0 flex flex-col overflow-hidden"
     >
-      <!-- Top Scroll Shadow & Up Arrow (visible only when scrolled away from start) -->
       <div
         id="scroll-top-indicator"
         data-visible="false"
@@ -33,12 +31,10 @@ import Appbar from '../appbar.astro';
         </button>
       </div>
 
-      <!-- Scrollable Slot Container -->
       <div id="admin-scroll-container" class="flex-1 min-h-0 overflow-y-auto scroll-smooth">
         <slot />
       </div>
 
-      <!-- Bottom Scroll Shadow & Down Arrow (visible only when not at the end of scroll) -->
       <div
         id="scroll-bottom-indicator"
         data-visible="false"

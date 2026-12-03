@@ -155,17 +155,17 @@ function RosterDataTableInner({ initialData }: { initialData: RosterResponse }) 
         ),
         cell: ({ row }) => {
           const status = row.original.status;
-          const badgeClass =
+          const variant =
             status === 'CLOCKED_OUT'
-              ? 'bg-emerald-50 text-emerald-700'
+              ? 'success'
               : status === 'CLOCKED_IN'
-                ? 'bg-indigo-50 text-indigo-700'
+                ? 'info'
                 : status === 'MISSING_CLOCK_OUT'
-                  ? 'bg-red-50 text-red-700'
-                  : '';
+                  ? 'danger'
+                  : 'default';
 
           return (
-            <Badge className={cn('capitalize', badgeClass)}>
+            <Badge variant={variant} className="capitalize">
               {status.toLowerCase().replace(/_/g, ' ')}
             </Badge>
           );

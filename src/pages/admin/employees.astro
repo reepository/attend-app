@@ -1,12 +1,11 @@
 ---
 import { actions } from 'astro:actions';
-import { asc, count, eq } from 'drizzle-orm';
-import { db } from '@/db';
-import { employeeFaceEmbeddingTable, employeeTable } from '@/db/schema';
+import { fetchEmployeesDirectory } from '@/lib/employees';
 
 import AstroMainLayout from '@/components/shared/layout.astro';
 import AdminLayout from '@/components/shared/admin-layout.astro';
 import FaceEnrollModal from '@/components/islands/FaceEnrollModal.astro';
+import EmployeesDataTable from '@/components/islands/employees-data-table';
 import Button from '@/components/ui/button.astro';
 import {
   Card,
@@ -19,213 +18,44 @@ import {
 import { Form, FormField, FormLabel, FormInput } from '@/components/ui/form';
 
 const createResult = Astro.getActionResult(actions.employees.createEmployee);
-const updateResult = Astro.getActionResult(actions.employees.updateEmployee);
-const rotateResult = Astro.getActionResult(actions.employees.rotateEmployeeToken);
-const archiveResult = Astro.getActionResult(actions.employees.toggleArchiveEmployee);
-const wipeResult = Astro.getActionResult(actions.employees.wipeEmployeeFace);
 
-const actionError =
-  createResult?.error ||
-  updateResult?.error ||
-  rotateResult?.error ||
-  archiveResult?.error ||
-  wipeResult?.error;
-
-// Fetch all employees with their enrolled face sample count
-const employees = await db
-  .select({
-    id: employeeTable.id,
-    employeeCode: employeeTable.employeeCode,
-    name: employeeTable.name,
-    personalToken: employeeTable.personalToken,
-    allowOffsite: employeeTable.allowOffsite,
-    isActive: employeeTable.isActive,
-    archivedAt: employeeTable.archivedAt,
-    createdAt: employeeTable.createdAt,
-    faceSampleCount: count(employeeFaceEmbeddingTable.id),
-  })
-  .from(employeeTable)
-  .leftJoin(employeeFaceEmbeddingTable, eq(employeeTable.id, employeeFaceEmbeddingTable.employeeId))
-  .groupBy(employeeTable.id)
-  .orderBy(asc(employeeTable.id));
+const initialDirectory = await fetchEmployeesDirectory({
+  page: 1,
+  pageSize: 10,
+  sortBy: 'id',
+  sortDir: 'asc',
+});
 ---
 
 <AstroMainLayout title="Attend - Employees" noindex={true}>
   <AdminLayout>
-    <div class="grid grid-cols-1 xl:grid-cols-3 gap-3 items-start p-5">
-      <!-- Left: Employee Directory Table -->
-      <Card class="xl:col-span-2">
+    <div class="flex gap-3 p-5">
+      <Card class="w-full">
         <CardHeader>
-          <CardTitle>Employee Directory ({employees.length})</CardTitle>
+          <CardTitle>Employee directory ({initialDirectory.totalCount})</CardTitle>
           <CardDescription>
             Manage employee profiles, geofence exemptions, and rotatable personal check-in links.
           </CardDescription>
         </CardHeader>
 
-        {actionError && (
-          <div class="mx-6 mb-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
-            {actionError.message}
-          </div>
-        )}
-
-        {rotateResult?.data?.success && (
-          <div class="mx-6 mb-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
-            Rotated personal check-in token for {rotateResult.data.employee.name}. Old links are now
-            invalid.
-          </div>
-        )}
-
         <CardContent>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm">
-              <thead class="border-b border-border text-xs text-muted-foreground font-normal">
-                <tr>
-                  <th class="py-3 pr-4">Employee</th>
-                  <th class="py-3 px-4">Location Policy</th>
-                  <th class="py-3 px-4">Face Data</th>
-                  <th class="py-3 px-4">Status</th>
-                  <th class="py-3 pl-4 text-right">Actions</th>
-                </tr>
-              </thead>
-
-              <tbody class="divide-y divide-border">
-                {employees.length === 0 && (
-                  <tr>
-                    <td colspan="5" class="py-8 text-center text-muted-foreground">
-                      No employees registered yet. Add your first employee on the right.
-                    </td>
-                  </tr>
-                )}
-
-                {employees.map((emp) => {
-                  const personalPath = `/check-in/${emp.personalToken}`;
-
-                  return (
-                    <tr>
-                      <td class="py-3.5 pr-4">
-                        <div class="font-medium text-foreground">{emp.name}</div>
-                        <div class="text-xs text-muted-foreground font-mono">
-                          {emp.employeeCode}
-                        </div>
-                      </td>
-
-                      <td class="py-3.5 px-4">
-                        <form method="POST" action={actions.employees.updateEmployee}>
-                          <input type="hidden" name="employeeId" value={emp.id} />
-                          <input type="hidden" name="employeeCode" value={emp.employeeCode} />
-                          <input type="hidden" name="name" value={emp.name} />
-                          <input
-                            type="hidden"
-                            name="allowOffsite"
-                            value={emp.allowOffsite ? 'false' : 'true'}
-                          />
-                          <button
-                            type="submit"
-                            title="Click to toggle geofence requirement"
-                            class="cursor-pointer rounded-md bg-muted px-2 py-1 text-xs font-medium text-foreground hover:opacity-80"
-                          >
-                            {emp.allowOffsite ? 'Offsite Allowed' : 'Office Geofence'}
-                          </button>
-                        </form>
-                      </td>
-
-                      <td class="py-3.5 px-4">
-                        {emp.faceSampleCount > 0 ? (
-                          <span class="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700">
-                            {emp.faceSampleCount} samples
-                          </span>
-                        ) : (
-                          <span class="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
-                            Not enrolled
-                          </span>
-                        )}
-                      </td>
-
-                      <td class="py-3.5 px-4">
-                        {emp.isActive ? (
-                          <span class="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
-                            Active
-                          </span>
-                        ) : (
-                          <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                            Archived
-                          </span>
-                        )}
-                      </td>
-
-                      <td class="py-3.5 pl-4 text-right">
-                        <div class="inline-flex items-center gap-2">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            class="enroll-face-btn"
-                            data-employee-id={emp.id}
-                            data-employee-name={emp.name}
-                          >
-                            {emp.faceSampleCount > 0 ? 'Re-enroll Face' : 'Enroll Face'}
-                          </Button>
-
-                          {emp.faceSampleCount > 0 && (
-                            <form method="POST" action={actions.employees.wipeEmployeeFace}>
-                              <input type="hidden" name="employeeId" value={emp.id} />
-                              <Button type="submit" variant="outline" size="sm">
-                                Wipe Face
-                              </Button>
-                            </form>
-                          )}
-
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            class="copy-link-btn"
-                            data-link={personalPath}
-                          >
-                            Copy Link
-                          </Button>
-
-                          <form method="POST" action={actions.employees.rotateEmployeeToken}>
-                            <input type="hidden" name="employeeId" value={emp.id} />
-                            <Button type="submit" variant="outline" size="sm">
-                              Rotate Token
-                            </Button>
-                          </form>
-
-                          <form method="POST" action={actions.employees.toggleArchiveEmployee}>
-                            <input type="hidden" name="employeeId" value={emp.id} />
-                            <input
-                              type="hidden"
-                              name="archive"
-                              value={emp.isActive ? 'true' : 'false'}
-                            />
-                            <Button
-                              type="submit"
-                              variant={emp.isActive ? 'destructive' : 'secondary'}
-                              size="sm"
-                            >
-                              {emp.isActive ? 'Archive' : 'Restore'}
-                            </Button>
-                          </form>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <EmployeesDataTable client:load initialData={initialDirectory} />
         </CardContent>
       </Card>
 
-      <!-- Right: Add New Employee Form -->
-      <Card class="xl:col-span-1">
+      <Card class="w-full max-w-xs">
         <CardHeader>
-          <CardTitle>Add New Employee</CardTitle>
+          <CardTitle>Add new employee</CardTitle>
           <CardDescription>
             Register an employee and generate their personal check-in link.
           </CardDescription>
         </CardHeader>
+
+        {createResult?.error && (
+          <div class="mx-6 mb-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600">
+            {createResult.error.message}
+          </div>
+        )}
 
         {createResult?.data?.success && (
           <div class="mx-6 mb-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
@@ -236,7 +66,7 @@ const employees = await db
         <CardContent>
           <Form id="createEmployeeForm" method="POST" action={actions.employees.createEmployee}>
             <FormField>
-              <FormLabel for="employeeCode">Employee Code</FormLabel>
+              <FormLabel for="employeeCode">Employee code</FormLabel>
               <FormInput
                 id="employeeCode"
                 name="employeeCode"
@@ -248,7 +78,7 @@ const employees = await db
             </FormField>
 
             <FormField>
-              <FormLabel for="name">Full Name</FormLabel>
+              <FormLabel for="name">Full name</FormLabel>
               <FormInput
                 id="name"
                 name="name"
@@ -276,7 +106,7 @@ const employees = await db
 
         <CardFooter>
           <Button type="submit" form="createEmployeeForm" class="w-full">
-            Create Employee
+            Create employee
           </Button>
         </CardFooter>
       </Card>
@@ -285,21 +115,3 @@ const employees = await db
     <FaceEnrollModal />
   </AdminLayout>
 </AstroMainLayout>
-
-<script>
-  document.querySelectorAll<HTMLButtonElement>('.copy-link-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const path = btn.getAttribute('data-link');
-      if (!path) return;
-
-      const fullUrl = new URL(path, window.location.origin).href;
-      await navigator.clipboard.writeText(fullUrl);
-
-      const originalText = btn.textContent;
-      btn.textContent = 'Copied!';
-      setTimeout(() => {
-        btn.textContent = originalText;
-      }, 1500);
-    });
-  });
-</script>

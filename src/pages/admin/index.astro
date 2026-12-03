@@ -1,11 +1,7 @@
 ---
 import { count, eq } from 'drizzle-orm';
 import { db } from '@/db';
-import {
-  attendanceLogsTable,
-  employeeShiftsTable,
-  employeeTable,
-} from '@/db/schema';
+import { attendanceLogsTable, employeeShiftsTable, employeeTable } from '@/db/schema';
 import { fetchTodayRoster } from '@/lib/roster';
 import { formatBusinessDate } from '@/lib/shifts';
 
@@ -27,10 +23,7 @@ const todayStatsRows = await db
     punctuality: attendanceLogsTable.punctuality,
   })
   .from(employeeShiftsTable)
-  .leftJoin(
-    attendanceLogsTable,
-    eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id)
-  )
+  .leftJoin(attendanceLogsTable, eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id))
   .where(eq(employeeShiftsTable.shiftDate, todayStr));
 
 const clockedInCount = todayStatsRows.filter(
@@ -52,7 +45,7 @@ const initialRoster = await fetchTodayRoster({
       <!-- Top Stats Cards -->
       <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <Card>
-          <CardHeader>
+          <CardHeader class="pb-0">
             <CardTitle class="text-sm text-muted-foreground font-normal!">
               Active employees
             </CardTitle>
@@ -63,7 +56,7 @@ const initialRoster = await fetchTodayRoster({
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader class="pb-0">
             <CardTitle class="text-sm text-muted-foreground font-normal!">
               Scheduled today
             </CardTitle>
@@ -74,7 +67,7 @@ const initialRoster = await fetchTodayRoster({
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader class="pb-0">
             <CardTitle class="text-sm text-muted-foreground font-normal!">
               Present / Clocked In
             </CardTitle>
@@ -85,7 +78,7 @@ const initialRoster = await fetchTodayRoster({
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader class="pb-0">
             <CardTitle class="text-sm text-muted-foreground font-normal!">
               Late arrivals today
             </CardTitle>
