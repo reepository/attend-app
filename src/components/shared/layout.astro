@@ -32,10 +32,12 @@ const resolvedOgImage = new URL(ogImage, Astro.site ?? Astro.url.origin).href;
 const robotsPolicy = noindex
   ? 'noindex, nofollow'
   : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+
+const isDarkTheme = Astro.cookies.get('theme-state')?.value === 'dark';
 ---
 
 <!doctype html>
-<html lang={lang} class="scroll-smooth">
+<html lang={lang} class:list={['scroll-smooth', { dark: isDarkTheme }]}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
