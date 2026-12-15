@@ -12,7 +12,7 @@ import {
   toggleArchiveEmployee,
   updateEmployee,
   wipeEmployeeFace,
-} from '@/actions/employees';
+} from '@/features/employees/actions/employees';
 import {
   flexRender,
   getCoreRowModel,
@@ -35,7 +35,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import type { EmployeeRow, EmployeesDirectoryResponse, EmployeeSortKey } from '@/lib/employees';
+import type { EmployeeRow, EmployeesDirectoryResponse, EmployeeSortKey } from '@/features/employees/services/employees';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';

@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
-import { CreateEmployeeForm } from '@/components/admin/create-employee-form';
-import EmployeesDataTable from '@/components/islands/employees-data-table';
-import { FaceEnrollModal } from '@/components/islands/face-enroll-modal';
+import {
+  CreateEmployeeForm,
+  EmployeesDataTable,
+  FaceEnrollModal,
+  fetchEmployeesDirectory,
+} from '@/features/employees';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { fetchEmployeesDirectory } from '@/lib/employees';
 
 export const dynamic = 'force-dynamic';
 

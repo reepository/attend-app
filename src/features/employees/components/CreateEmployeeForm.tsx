@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { createEmployee } from '@/actions/employees';
+import { createEmployee } from '@/features/employees/actions/employees';
 import { Button } from '@/components/ui/button';
 import {
   Card,

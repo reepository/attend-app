@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type Human from '@vladmandic/human';
-import { enrollEmployeeFace } from '@/actions/employees';
+import { enrollEmployeeFace } from '@/features/employees/actions/employees';
 import { loadHumanConstructor } from '@/lib/load-human';
 
 const SAMPLE_STEPS = ['front', 'left', 'right'] as const;

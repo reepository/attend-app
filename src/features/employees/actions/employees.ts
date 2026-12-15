@@ -16,7 +16,7 @@ import {
   fetchEmployeesDirectory,
   type EmployeesDirectoryResponse,
   type EmployeeSortKey,
-} from '@/lib/employees';
+} from '@/features/employees/services/employees';
 import { getFaceModelVersion, normalizeVector } from '@/lib/face';
 import { getCurrentAdmin } from '@/lib/session';
 
