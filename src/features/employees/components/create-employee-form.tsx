@@ -39,7 +39,10 @@ export function CreateEmployeeForm() {
       isError: false,
     });
     formRef.current?.reset();
-    await qc.invalidateQueries({ queryKey: ['employees-directory'] });
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['employees-directory'] }),
+      qc.invalidateQueries({ queryKey: ['dashboard-stats'] }),
+    ]);
   };
 
   return (

@@ -53,6 +53,7 @@ export function AssignShiftForm({
     await Promise.all([
       qc.invalidateQueries({ queryKey: ['assigned-shifts'] }),
       qc.invalidateQueries({ queryKey: ['today-roster'] }),
+      qc.invalidateQueries({ queryKey: ['dashboard-stats'] }),
     ]);
   };
 

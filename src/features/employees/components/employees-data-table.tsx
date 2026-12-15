@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   keepPreviousData,
   useQuery,
@@ -18,9 +18,8 @@ import {
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
-  type SortingState,
-  type VisibilityState,
 } from '@tanstack/react-table';
+import { useTableStorageState } from '@/hooks/use-table-storage-state';
 import {
   Archive,
   ArchiveRestore,
@@ -58,14 +57,32 @@ const SORT_KEY_MAP: Record<string, EmployeeSortKey> = {
   isActive: 'isActive',
 };
 
-function EmployeesDataTableInner({ initialData }: { initialData: EmployeesDirectoryResponse }) {
+const VALID_SORT_IDS = Object.keys(SORT_KEY_MAP);
+const VALID_HIDEABLE_COLUMNS = Object.keys(COLUMN_LABELS).filter(
+  (id) => id !== 'name' && id !== 'actions'
+);
+
+function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirectoryResponse }) {
   const qc = useQueryClient();
-  const [page, setPage] = useState(initialData.page);
-  const [pageSize, setPageSize] = useState(initialData.pageSize);
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-  const [searchInput, setSearchInput] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const {
+    page,
+    pageSize,
+    sorting,
+    columnVisibility,
+    searchInput,
+    debouncedSearch,
+    setSearchInput,
+    setPage,
+    setPageSize,
+    onSortingChange,
+    onColumnVisibilityChange,
+  } = useTableStorageState({
+    storageKey: 'attendance-app:table:employees',
+    defaultPage: initialData?.page ?? 1,
+    defaultPageSize: initialData?.pageSize ?? 10,
+    validSortIds: VALID_SORT_IDS,
+    validHideableColumnIds: VALID_HIDEABLE_COLUMNS,
+  });
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [openMenuId, setOpenMenuId] = useState<number | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
@@ -93,26 +110,19 @@ function EmployeesDataTableInner({ initialData }: { initialData: EmployeesDirect
     };
   }, [openMenuId]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(searchInput.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
-
   const activeSort = sorting[0];
   const sortBy: EmployeeSortKey = (activeSort ? SORT_KEY_MAP[activeSort.id] : undefined) ?? 'id';
   const sortDir: 'asc' | 'desc' = activeSort?.desc ? 'desc' : 'asc';
 
   const isInitialQuery =
-    page === initialData.page &&
-    pageSize === initialData.pageSize &&
+    Boolean(initialData) &&
+    page === initialData?.page &&
+    pageSize === initialData?.pageSize &&
     sortBy === 'id' &&
     sortDir === 'asc' &&
     debouncedSearch === '';
 
-  const { data, isFetching, isError, error, refetch } = useQuery({
+  const { data, isPending, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['employees-directory', { page, pageSize, sortBy, sortDir, search: debouncedSearch }],
     queryFn: ({ signal }) =>
       fetchApiJson<EmployeesDirectoryResponse>(
@@ -124,7 +134,14 @@ function EmployeesDataTableInner({ initialData }: { initialData: EmployeesDirect
     placeholderData: keepPreviousData,
   });
 
-  const directoryData = data ?? initialData;
+  const directoryData: EmployeesDirectoryResponse = data ??
+    initialData ?? {
+      rows: [],
+      page,
+      pageSize,
+      totalCount: 0,
+      totalPages: 1,
+    };
 
   const refreshDirectory = async () => {
     await qc.invalidateQueries({ queryKey: ['employees-directory'] });
@@ -416,11 +433,8 @@ function EmployeesDataTableInner({ initialData }: { initialData: EmployeesDirect
     manualSorting: true,
     manualPagination: true,
     pageCount: directoryData.totalPages,
-    onSortingChange: (updater) => {
-      setSorting((prev) => (typeof updater === 'function' ? updater(prev) : updater));
-      setPage(1);
-    },
-    onColumnVisibilityChange: setColumnVisibility,
+    onSortingChange,
+    onColumnVisibilityChange,
     getCoreRowModel: getCoreRowModel(),
   });
 
@@ -479,7 +493,7 @@ function EmployeesDataTableInner({ initialData }: { initialData: EmployeesDirect
         </DataTable.Header>
 
         <DataTable.Body>
-          {isFetching ? (
+          {isPending ? (
             Array.from({ length: pageSize }).map((_, rowIdx) => (
               <DataTable.Row key={`skeleton-${rowIdx}`}>
                 {table.getVisibleLeafColumns().map((col) => (
@@ -527,10 +541,7 @@ function EmployeesDataTableInner({ initialData }: { initialData: EmployeesDirect
         totalPages={directoryData.totalPages}
         isFetching={isFetching}
         onPageChange={setPage}
-        onPageSizeChange={(newSize) => {
-          setPageSize(newSize);
-          setPage(1);
-        }}
+        onPageSizeChange={setPageSize}
       />
     </div>
   );
@@ -539,7 +550,11 @@ function EmployeesDataTableInner({ initialData }: { initialData: EmployeesDirect
 export default function EmployeesDataTable({
   initialData,
 }: {
-  initialData: EmployeesDirectoryResponse;
+  initialData?: EmployeesDirectoryResponse;
 }) {
-  return <EmployeesDataTableInner initialData={initialData} />;
+  return (
+    <Suspense fallback={null}>
+      <EmployeesDataTableInner initialData={initialData} />
+    </Suspense>
+  );
 }

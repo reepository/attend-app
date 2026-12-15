@@ -1,26 +1,18 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CalendarDays, CalendarPlus, Hourglass } from 'lucide-react';
-import { AssignedShiftsDataTable, fetchAssignedShifts } from '@/features/shifts';
+import { AssignedShiftsDataTable } from '@/features/shifts';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TabItem, Tabs } from '@/components/ui/tabs';
 import { getBusinessTimezone } from '@/lib/shifts';
 
-export const dynamic = 'force-dynamic';
-
 export const metadata: Metadata = {
   title: 'Attend - Scheduled Shifts',
 };
 
-export default async function AdminShiftsPage() {
+export default function AdminShiftsPage() {
   const businessTz = getBusinessTimezone();
-  const initialAssigned = await fetchAssignedShifts({
-    page: 1,
-    pageSize: 10,
-    sortBy: 'shiftDate',
-    sortDir: 'desc',
-  });
 
   return (
     <div className="flex flex-col gap-5 p-5">
@@ -44,17 +36,16 @@ export default async function AdminShiftsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Scheduled employee shifts ({initialAssigned.totalCount})</CardTitle>
+          <CardTitle>Scheduled employee shifts</CardTitle>
           <CardDescription>
             Concrete shift instances converted from {businessTz} into UTC check-in/out windows.
           </CardDescription>
         </CardHeader>
 
         <CardContent>
-          <AssignedShiftsDataTable initialData={initialAssigned} />
+          <AssignedShiftsDataTable />
         </CardContent>
       </Card>
     </div>
   );
 }
-

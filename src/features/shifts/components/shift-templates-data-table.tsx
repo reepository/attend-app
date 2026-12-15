@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   keepPreviousData,
   useQuery,
@@ -13,9 +13,8 @@ import {
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
-  type SortingState,
-  type VisibilityState,
 } from '@tanstack/react-table';
+import { useTableStorageState } from '@/hooks/use-table-storage-state';
 import {
   Archive,
   ArchiveRestore,
@@ -51,18 +50,36 @@ const SORT_KEY_MAP: Record<string, ShiftTemplateSortKey> = {
   isArchived: 'archivedAt',
 };
 
+const VALID_SORT_IDS = Object.keys(SORT_KEY_MAP);
+const VALID_HIDEABLE_COLUMNS = Object.keys(COLUMN_LABELS).filter(
+  (id) => id !== 'name' && id !== 'actions'
+);
+
 function ShiftTemplatesDataTableInner({
   initialData,
 }: {
-  initialData: ShiftTemplatesResponse;
+  initialData?: ShiftTemplatesResponse;
 }) {
   const qc = useQueryClient();
-  const [page, setPage] = useState(initialData.page);
-  const [pageSize, setPageSize] = useState(initialData.pageSize);
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-  const [searchInput, setSearchInput] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const {
+    page,
+    pageSize,
+    sorting,
+    columnVisibility,
+    searchInput,
+    debouncedSearch,
+    setSearchInput,
+    setPage,
+    setPageSize,
+    onSortingChange,
+    onColumnVisibilityChange,
+  } = useTableStorageState({
+    storageKey: 'attendance-app:table:shift-templates',
+    defaultPage: initialData?.page ?? 1,
+    defaultPageSize: initialData?.pageSize ?? 10,
+    validSortIds: VALID_SORT_IDS,
+    validHideableColumnIds: VALID_HIDEABLE_COLUMNS,
+  });
   const [openMenuId, setOpenMenuId] = useState<number | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -70,14 +87,6 @@ function ShiftTemplatesDataTableInner({
     text: string;
     isError?: boolean;
   } | null>(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(searchInput.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
 
   useEffect(() => {
     if (openMenuId === null) return;
@@ -106,13 +115,14 @@ function ShiftTemplatesDataTableInner({
   const sortDir: 'asc' | 'desc' = activeSort?.desc ? 'desc' : 'asc';
 
   const isInitialQuery =
-    page === initialData.page &&
-    pageSize === initialData.pageSize &&
+    Boolean(initialData) &&
+    page === initialData?.page &&
+    pageSize === initialData?.pageSize &&
     sortBy === 'id' &&
     sortDir === 'asc' &&
     debouncedSearch === '';
 
-  const { data, isFetching, isError, error } = useQuery({
+  const { data, isPending, isFetching, isError, error } = useQuery({
     queryKey: [
       'shift-templates',
       { page, pageSize, sortBy, sortDir, search: debouncedSearch },
@@ -127,7 +137,14 @@ function ShiftTemplatesDataTableInner({
     placeholderData: keepPreviousData,
   });
 
-  const listData = data ?? initialData;
+  const listData: ShiftTemplatesResponse = data ??
+    initialData ?? {
+      rows: [],
+      page,
+      pageSize,
+      totalCount: 0,
+      totalPages: 1,
+    };
 
   const handleToggleArchive = async (shift: ShiftTemplateRow) => {
     setBusyId(shift.id);
@@ -282,13 +299,8 @@ function ShiftTemplatesDataTableInner({
     manualSorting: true,
     manualPagination: true,
     pageCount: listData.totalPages,
-    onSortingChange: (updater) => {
-      setSorting((prev) =>
-        typeof updater === 'function' ? updater(prev) : updater
-      );
-      setPage(1);
-    },
-    onColumnVisibilityChange: setColumnVisibility,
+    onSortingChange,
+    onColumnVisibilityChange,
     getCoreRowModel: getCoreRowModel(),
   });
 
@@ -360,7 +372,7 @@ function ShiftTemplatesDataTableInner({
         </DataTable.Header>
 
         <DataTable.Body>
-          {isFetching ? (
+          {isPending ? (
             Array.from({ length: pageSize }).map((_, rowIdx) => (
               <DataTable.Row key={`skeleton-${rowIdx}`}>
                 {table.getVisibleLeafColumns().map((col) => (
@@ -414,10 +426,7 @@ function ShiftTemplatesDataTableInner({
         totalPages={listData.totalPages}
         isFetching={isFetching}
         onPageChange={setPage}
-        onPageSizeChange={(newSize) => {
-          setPageSize(newSize);
-          setPage(1);
-        }}
+        onPageSizeChange={setPageSize}
       />
     </div>
   );
@@ -426,8 +435,12 @@ function ShiftTemplatesDataTableInner({
 export default function ShiftTemplatesDataTable({
   initialData,
 }: {
-  initialData: ShiftTemplatesResponse;
+  initialData?: ShiftTemplatesResponse;
 }) {
-  return <ShiftTemplatesDataTableInner initialData={initialData} />;
+  return (
+    <Suspense fallback={null}>
+      <ShiftTemplatesDataTableInner initialData={initialData} />
+    </Suspense>
+  );
 }
 

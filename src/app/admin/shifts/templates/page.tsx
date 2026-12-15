@@ -1,26 +1,18 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CalendarDays, Hourglass, Plus } from 'lucide-react';
-import { ShiftTemplatesDataTable, fetchShiftTemplates } from '@/features/shifts';
+import { ShiftTemplatesDataTable } from '@/features/shifts';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TabItem, Tabs } from '@/components/ui/tabs';
 import { getBusinessTimezone } from '@/lib/shifts';
 
-export const dynamic = 'force-dynamic';
-
 export const metadata: Metadata = {
   title: 'Attend - Shift Templates',
 };
 
-export default async function AdminShiftTemplatesPage() {
+export default function AdminShiftTemplatesPage() {
   const businessTz = getBusinessTimezone();
-  const initialTemplates = await fetchShiftTemplates({
-    page: 1,
-    pageSize: 10,
-    sortBy: 'id',
-    sortDir: 'asc',
-  });
 
   return (
     <div className="flex flex-col gap-5 p-5">
@@ -44,17 +36,16 @@ export default async function AdminShiftTemplatesPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Shift templates ({initialTemplates.totalCount})</CardTitle>
+          <CardTitle>Shift templates</CardTitle>
           <CardDescription>
             Reusable shift definitions in {businessTz} local time.
           </CardDescription>
         </CardHeader>
 
         <CardContent>
-          <ShiftTemplatesDataTable initialData={initialTemplates} />
+          <ShiftTemplatesDataTable />
         </CardContent>
       </Card>
     </div>
   );
 }
-

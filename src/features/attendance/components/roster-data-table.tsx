@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useMemo } from 'react';
+import Link from 'next/link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { fetchApiJson } from '@/lib/api-client';
 import {
@@ -9,15 +10,33 @@ import {
   useReactTable,
   type ColumnDef,
   type SortingState,
-  type VisibilityState,
 } from '@tanstack/react-table';
-import { ArrowLeftRight, Check, Clock, Hourglass, IdCard, Target, Users } from 'lucide-react';
+import { useTableStorageState } from '@/hooks/use-table-storage-state';
+import {
+  AlertCircle,
+  ArrowLeftRight,
+  CalendarX2,
+  Check,
+  Clock,
+  Hourglass,
+  IdCard,
+  Target,
+  Users,
+} from 'lucide-react';
 import type { RosterResponse, RosterRow, RosterSortKey } from '@/features/attendance/services/roster';
-import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
-import { Alert } from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
 
 const COLUMN_LABELS: Record<string, string> = {
   employeeName: 'Employee',
@@ -39,21 +58,31 @@ const SORT_KEY_MAP: Record<string, RosterSortKey> = {
   clockInAt: 'clockInAt',
 };
 
-function RosterDataTableInner({ initialData }: { initialData: RosterResponse }) {
-  const [page, setPage] = useState(initialData.page);
-  const [pageSize, setPageSize] = useState(initialData.pageSize);
-  const [sorting, setSorting] = useState<SortingState>([{ id: 'shiftHour', desc: false }]);
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-  const [searchInput, setSearchInput] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+const DEFAULT_SORTING: SortingState = [{ id: 'shiftHour', desc: false }];
+const VALID_SORT_IDS = Object.keys(SORT_KEY_MAP);
+const VALID_HIDEABLE_COLUMNS = Object.keys(COLUMN_LABELS).filter((id) => id !== 'employeeName');
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(searchInput.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
+function RosterDataTableInner({ initialData }: { initialData?: RosterResponse }) {
+  const {
+    page,
+    pageSize,
+    sorting,
+    columnVisibility,
+    searchInput,
+    debouncedSearch,
+    setSearchInput,
+    setPage,
+    setPageSize,
+    onSortingChange,
+    onColumnVisibilityChange,
+  } = useTableStorageState({
+    storageKey: 'attendance-app:table:roster',
+    defaultPage: initialData?.page ?? 1,
+    defaultPageSize: initialData?.pageSize ?? 10,
+    defaultSorting: DEFAULT_SORTING,
+    validSortIds: VALID_SORT_IDS,
+    validHideableColumnIds: VALID_HIDEABLE_COLUMNS,
+  });
 
   const activeSort = sorting[0];
   const sortBy: RosterSortKey =
@@ -61,13 +90,14 @@ function RosterDataTableInner({ initialData }: { initialData: RosterResponse }) 
   const sortDir: 'asc' | 'desc' = activeSort?.desc ? 'desc' : 'asc';
 
   const isInitialQuery =
-    page === initialData.page &&
-    pageSize === initialData.pageSize &&
+    Boolean(initialData) &&
+    page === initialData?.page &&
+    pageSize === initialData?.pageSize &&
     sortBy === 'startTime' &&
     sortDir === 'asc' &&
     debouncedSearch === '';
 
-  const { data, isFetching, isError, error, refetch } = useQuery({
+  const { data, isPending, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['today-roster', { page, pageSize, sortBy, sortDir, search: debouncedSearch }],
     queryFn: ({ signal }) =>
       fetchApiJson<RosterResponse>(
@@ -79,7 +109,16 @@ function RosterDataTableInner({ initialData }: { initialData: RosterResponse }) 
     placeholderData: keepPreviousData,
   });
 
-  const rosterData = data ?? initialData;
+  const rosterData: RosterResponse = data ??
+    initialData ?? {
+      rows: [],
+      page,
+      pageSize,
+      totalCount: 0,
+      totalPages: 1,
+      todayStr: '',
+      businessTz: '',
+    };
 
   const columns = useMemo<ColumnDef<RosterRow>[]>(
     () => [
@@ -140,12 +179,12 @@ function RosterDataTableInner({ initialData }: { initialData: RosterResponse }) 
           const status = row.original.status;
           const variant =
             status === 'CLOCKED_OUT'
-              ? 'success'
+              ? 'default'
               : status === 'CLOCKED_IN'
-                ? 'info'
+                ? 'secondary'
                 : status === 'MISSING_CLOCK_OUT'
-                  ? 'danger'
-                  : 'default';
+                  ? 'destructive'
+                  : 'outline';
 
           return (
             <Badge variant={variant} className="capitalize">
@@ -203,11 +242,8 @@ function RosterDataTableInner({ initialData }: { initialData: RosterResponse }) 
     manualSorting: true,
     manualPagination: true,
     pageCount: rosterData.totalPages,
-    onSortingChange: (updater) => {
-      setSorting((prev) => (typeof updater === 'function' ? updater(prev) : updater));
-      setPage(1);
-    },
-    onColumnVisibilityChange: setColumnVisibility,
+    onSortingChange,
+    onColumnVisibilityChange,
     getCoreRowModel: getCoreRowModel(),
   });
 
@@ -233,8 +269,12 @@ function RosterDataTableInner({ initialData }: { initialData: RosterResponse }) 
       />
 
       {isError && (
-        <Alert variant="error" className="mb-3">
-          <p>{error instanceof Error ? error.message : 'Failed to load roster.'}</p>
+        <Alert variant="destructive" className="mb-3">
+          <AlertCircle />
+          <AlertTitle>Unable to load roster</AlertTitle>
+          <AlertDescription>
+            {error instanceof Error ? error.message : 'Failed to load roster.'}
+          </AlertDescription>
         </Alert>
       )}
 
@@ -259,7 +299,7 @@ function RosterDataTableInner({ initialData }: { initialData: RosterResponse }) 
         </DataTable.Header>
 
         <DataTable.Body>
-          {isFetching ? (
+          {isPending ? (
             Array.from({ length: pageSize }).map((_, rowIdx) => (
               <DataTable.Row key={`skeleton-${rowIdx}`}>
                 {table.getVisibleLeafColumns().map((col) => (
@@ -271,21 +311,34 @@ function RosterDataTableInner({ initialData }: { initialData: RosterResponse }) 
             ))
           ) : table.getRowModel().rows.length === 0 ? (
             <DataTable.Row>
-              <DataTable.Data
-                colSpan={visibleColCount}
-                className="justify-center py-8 text-muted-foreground"
-              >
-                {debouncedSearch ? (
-                  <span>No employees matching "{debouncedSearch}" today.</span>
-                ) : (
-                  <span>
-                    No shifts scheduled for today ({rosterData.todayStr}). Go to{' '}
-                    <a href="/admin/shifts" className="text-indigo-600 underline">
-                      Shifts
-                    </a>{' '}
-                    to assign employees.
-                  </span>
-                )}
+              <DataTable.Data colSpan={visibleColCount} className="justify-center p-0 hover:bg-transparent">
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <CalendarX2 />
+                    </EmptyMedia>
+                    <EmptyTitle>
+                      {debouncedSearch ? 'No matching employees' : 'No shifts scheduled today'}
+                    </EmptyTitle>
+                    <EmptyDescription>
+                      {debouncedSearch
+                        ? `No employees matching "${debouncedSearch}" are scheduled today.`
+                        : `There are no shifts assigned for ${rosterData.todayStr}.`}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                  {!debouncedSearch && (
+                    <EmptyContent>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        nativeButton={false}
+                        render={<Link href="/admin/shifts" />}
+                      >
+                        Assign shifts
+                      </Button>
+                    </EmptyContent>
+                  )}
+                </Empty>
               </DataTable.Data>
             </DataTable.Row>
           ) : (
@@ -309,15 +362,16 @@ function RosterDataTableInner({ initialData }: { initialData: RosterResponse }) 
         totalPages={rosterData.totalPages}
         isFetching={isFetching}
         onPageChange={setPage}
-        onPageSizeChange={(newSize) => {
-          setPageSize(newSize);
-          setPage(1);
-        }}
+        onPageSizeChange={setPageSize}
       />
     </div>
   );
 }
 
-export default function RosterDataTable({ initialData }: { initialData: RosterResponse }) {
-  return <RosterDataTableInner initialData={initialData} />;
+export default function RosterDataTable({ initialData }: { initialData?: RosterResponse }) {
+  return (
+    <Suspense fallback={null}>
+      <RosterDataTableInner initialData={initialData} />
+    </Suspense>
+  );
 }

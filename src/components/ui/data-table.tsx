@@ -14,8 +14,28 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '@/components/ui/input-group';
+import {
+  Popover,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 type DataTableProps = ComponentPropsWithoutRef<'table'>;
 type DataTableHeaderProps = ComponentPropsWithoutRef<'thead'>;
@@ -62,7 +82,7 @@ function DataTableRoot({ className, children, ...props }: DataTableProps) {
   return (
     <table
       className={cn(
-        'w-full rounded-lg border-separate border-spacing-0 border border-border flex flex-col',
+        'w-full rounded-lg border-separate border-spacing-0 border border-border flex flex-col overflow-hidden',
         className
       )}
       {...props}
@@ -161,29 +181,30 @@ export function DataTableToolbar({
   rightSlot,
 }: DataTableToolbarProps) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-      <div className="flex items-center gap-2 flex-1 min-w-56">
-        <div className="relative flex-1 w-full max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-          <Input
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-1 items-center gap-2 min-w-56">
+        <InputGroup className="w-full max-w-xs">
+          <InputGroupAddon align="inline-start">
+            <Search />
+          </InputGroupAddon>
+          <InputGroupInput
             type="text"
             value={searchValue}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
-            className="w-full pl-9 pr-8"
           />
           {searchValue && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => onSearchChange('')}
-              aria-label="Clear search"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              <X className="size-3.5" />
-            </Button>
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                size="icon-xs"
+                onClick={() => onSearchChange('')}
+                aria-label="Clear search"
+              >
+                <X />
+              </InputGroupButton>
+            </InputGroupAddon>
           )}
-        </div>
+        </InputGroup>
 
         {onRefresh && (
           <Button
@@ -193,11 +214,8 @@ export function DataTableToolbar({
             disabled={isFetching}
             aria-label="Refresh table data"
             title="Refresh"
-            className="h-9 w-9 shrink-0"
           >
-            <RefreshCw
-              className={cn('size-4 text-muted-foreground', isFetching && 'animate-spin')}
-            />
+            <RefreshCw className={cn(isFetching && 'animate-spin')} />
           </Button>
         )}
       </div>
@@ -207,37 +225,33 @@ export function DataTableToolbar({
 
         {columns.length > 0 && (
           <Popover>
-            <PopoverTrigger
-              render={
-                <Button variant="outline" className="h-9 rounded-lg px-3 gap-1.5" />
-              }
-            >
-              <Columns3 className="size-4 text-muted-foreground" />
-              <span>Columns</span>
+            <PopoverTrigger render={<Button variant="outline" />}>
+              <Columns3 data-icon="inline-start" />
+              Columns
             </PopoverTrigger>
 
             <PopoverContent align="end" className="w-48">
-              <div className="px-2 py-1 text-xs font-medium text-muted-foreground">
-                Toggle columns
+              <PopoverHeader>
+                <PopoverTitle>Toggle columns</PopoverTitle>
+              </PopoverHeader>
+              <div className="flex flex-col gap-1">
+                {columns.map((col) => (
+                  <label
+                    key={col.id}
+                    className={cn(
+                      'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-foreground hover:bg-muted cursor-pointer',
+                      !col.canHide && 'opacity-50 cursor-not-allowed'
+                    )}
+                  >
+                    <Checkbox
+                      checked={col.visible}
+                      disabled={!col.canHide}
+                      onCheckedChange={() => col.onToggle()}
+                    />
+                    <span className="truncate">{col.label}</span>
+                  </label>
+                ))}
               </div>
-              {columns.map((col) => (
-                <label
-                  key={col.id}
-                  className={cn(
-                    'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-foreground hover:bg-muted cursor-pointer',
-                    !col.canHide && 'opacity-50 cursor-not-allowed'
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    checked={col.visible}
-                    disabled={!col.canHide}
-                    onChange={col.onToggle}
-                    className="size-3.5 rounded border-input"
-                  />
-                  <span className="truncate">{col.label}</span>
-                </label>
-              ))}
             </PopoverContent>
           </Popover>
         )}
@@ -260,27 +274,35 @@ export function DataTablePagination({
   const endRow = Math.min(totalCount, page * pageSize);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 mt-3 text-sm text-foreground">
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
       <div>
         Showing {startRow}–{endRow} of {totalCount}
       </div>
 
       <div className="flex items-center gap-3">
         {onPageSizeChange && (
-          <label className="flex items-center gap-2 text-sm">
+          <div className="flex items-center gap-2 text-sm text-foreground">
             <span>Rows</span>
-            <select
-              value={pageSize}
-              onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              className="h-8.5 rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            <Select
+              value={String(pageSize)}
+              onValueChange={(value) => {
+                if (value) onPageSizeChange(Number(value));
+              }}
             >
-              {pageSizeOptions.map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger size="sm" aria-label="Rows per page">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectGroup>
+                  {pageSizeOptions.map((size) => (
+                    <SelectItem key={size} value={String(size)}>
+                      {size}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
         )}
 
         <div className="flex items-center gap-1.5">
@@ -290,11 +312,11 @@ export function DataTablePagination({
             disabled={page <= 1 || isFetching}
             onClick={() => onPageChange(page - 1)}
           >
-            <ChevronLeft className="size-3.5" />
-            <span>Prev</span>
+            <ChevronLeft data-icon="inline-start" />
+            Prev
           </Button>
 
-          <span className="px-2 text-sm font-medium text-foreground">
+          <span className="px-2 text-sm font-medium text-foreground tabular-nums">
             Page {page} / {totalPages}
           </span>
 
@@ -304,8 +326,8 @@ export function DataTablePagination({
             disabled={page >= totalPages || isFetching}
             onClick={() => onPageChange(page + 1)}
           >
-            <span>Next</span>
-            <ChevronRight className="size-3.5" />
+            Next
+            <ChevronRight data-icon="inline-end" />
           </Button>
         </div>
       </div>
