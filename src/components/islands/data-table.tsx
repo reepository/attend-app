@@ -1,3 +1,5 @@
+'use client';
+
 import { type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import {
   ArrowDown,
@@ -11,9 +13,9 @@ import {
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Button } from './button';
-import { Input } from './input';
-import { Popover } from './popover';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Popover } from '@/components/ui/popover';
 
 type DataTableProps = ComponentPropsWithoutRef<'table'>;
 type DataTableHeaderProps = ComponentPropsWithoutRef<'thead'>;

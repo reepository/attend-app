@@ -1,11 +1,8 @@
+'use client';
+
 import { useEffect, useMemo, useState } from 'react';
-import { actions } from 'astro:actions';
-import {
-  keepPreviousData,
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { getTodayRoster } from '@/actions/attendance';
 import {
   flexRender,
   getCoreRowModel,
@@ -17,19 +14,10 @@ import {
 import { ArrowLeftRight, Check, Clock, Hourglass, IdCard, Target, Users } from 'lucide-react';
 import type { RosterResponse, RosterRow, RosterSortKey } from '@/lib/roster';
 import { DataTable, type DataTableColumnToggle } from './data-table';
-import { Alert } from './alert';
-import { Badge } from './badge';
-import { Skeleton } from './skeleton';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 15_000,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
 
 const COLUMN_LABELS: Record<string, string> = {
   employeeName: 'Employee',
@@ -82,7 +70,7 @@ function RosterDataTableInner({ initialData }: { initialData: RosterResponse }) 
   const { data, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['today-roster', { page, pageSize, sortBy, sortDir, search: debouncedSearch }],
     queryFn: async () => {
-      const res = await actions.attendance.getTodayRoster({
+      const res = await getTodayRoster({
         page,
         pageSize,
         sortBy,
@@ -336,9 +324,5 @@ function RosterDataTableInner({ initialData }: { initialData: RosterResponse }) 
 }
 
 export default function RosterDataTable({ initialData }: { initialData: RosterResponse }) {
-  return (
-    <QueryClientProvider client={queryClient}>
-      <RosterDataTableInner initialData={initialData} />
-    </QueryClientProvider>
-  );
+  return <RosterDataTableInner initialData={initialData} />;
 }

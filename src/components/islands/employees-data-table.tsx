@@ -1,12 +1,18 @@
+'use client';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { actions } from 'astro:actions';
 import {
   keepPreviousData,
-  QueryClient,
-  QueryClientProvider,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import {
+  getEmployeesDirectory,
+  rotateEmployeeToken,
+  toggleArchiveEmployee,
+  updateEmployee,
+  wipeEmployeeFace,
+} from '@/actions/employees';
 import {
   flexRender,
   getCoreRowModel,
@@ -30,19 +36,10 @@ import {
   Users,
 } from 'lucide-react';
 import type { EmployeeRow, EmployeesDirectoryResponse, EmployeeSortKey } from '@/lib/employees';
-import { Alert } from './alert';
-import { Badge } from './badge';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { DataTable, type DataTableColumnToggle } from './data-table';
-import { Skeleton } from './skeleton';
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 15_000,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
+import { Skeleton } from '@/components/ui/skeleton';
 
 const COLUMN_LABELS: Record<string, string> = {
   name: 'Employee',
@@ -118,7 +115,7 @@ function EmployeesDataTableInner({ initialData }: { initialData: EmployeesDirect
   const { data, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['employees-directory', { page, pageSize, sortBy, sortDir, search: debouncedSearch }],
     queryFn: async () => {
-      const res = await actions.employees.getEmployeesDirectory({
+      const res = await getEmployeesDirectory({
         page,
         pageSize,
         sortBy,
@@ -147,7 +144,7 @@ function EmployeesDataTableInner({ initialData }: { initialData: EmployeesDirect
     fd.set('name', emp.name);
     fd.set('allowOffsite', emp.allowOffsite ? 'false' : 'true');
 
-    const res = await actions.employees.updateEmployee(fd);
+    const res = await updateEmployee(fd);
     setBusyEmployeeId(null);
     if (res.error) {
       setActionBanner({ text: res.error.message, isError: true });
@@ -159,10 +156,7 @@ function EmployeesDataTableInner({ initialData }: { initialData: EmployeesDirect
   const handleWipeFace = async (emp: EmployeeRow) => {
     setBusyEmployeeId(emp.id);
     setActionBanner(null);
-    const fd = new FormData();
-    fd.set('employeeId', String(emp.id));
-
-    const res = await actions.employees.wipeEmployeeFace(fd);
+    const res = await wipeEmployeeFace(emp.id);
     setBusyEmployeeId(null);
     if (res.error) {
       setActionBanner({ text: res.error.message, isError: true });
@@ -175,10 +169,7 @@ function EmployeesDataTableInner({ initialData }: { initialData: EmployeesDirect
   const handleRotateToken = async (emp: EmployeeRow) => {
     setBusyEmployeeId(emp.id);
     setActionBanner(null);
-    const fd = new FormData();
-    fd.set('employeeId', String(emp.id));
-
-    const res = await actions.employees.rotateEmployeeToken(fd);
+    const res = await rotateEmployeeToken(emp.id);
     setBusyEmployeeId(null);
     if (res.error) {
       setActionBanner({ text: res.error.message, isError: true });
@@ -193,11 +184,7 @@ function EmployeesDataTableInner({ initialData }: { initialData: EmployeesDirect
   const handleToggleArchive = async (emp: EmployeeRow) => {
     setBusyEmployeeId(emp.id);
     setActionBanner(null);
-    const fd = new FormData();
-    fd.set('employeeId', String(emp.id));
-    fd.set('archive', emp.isActive ? 'true' : 'false');
-
-    const res = await actions.employees.toggleArchiveEmployee(fd);
+    const res = await toggleArchiveEmployee(emp.id, emp.isActive);
     setBusyEmployeeId(null);
     if (res.error) {
       setActionBanner({ text: res.error.message, isError: true });
@@ -559,9 +546,5 @@ export default function EmployeesDataTable({
 }: {
   initialData: EmployeesDirectoryResponse;
 }) {
-  return (
-    <QueryClientProvider client={queryClient}>
-      <EmployeesDataTableInner initialData={initialData} />
-    </QueryClientProvider>
-  );
+  return <EmployeesDataTableInner initialData={initialData} />;
 }

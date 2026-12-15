@@ -13,9 +13,9 @@ async function seedInitialAdmin() {
     return null;
   }
 
-  const email = import.meta.env?.INITIAL_ADMIN_EMAIL || process.env.INITIAL_ADMIN_EMAIL;
-  const name = import.meta.env?.INITIAL_ADMIN_NAME || process.env.INITIAL_ADMIN_NAME;
-  const password = import.meta.env?.INITIAL_ADMIN_PASSWORD || process.env.INITIAL_ADMIN_PASSWORD;
+  const email = process.env.INITIAL_ADMIN_EMAIL;
+  const name = process.env.INITIAL_ADMIN_NAME;
+  const password = process.env.INITIAL_ADMIN_PASSWORD;
 
   const ifInitialCredentialMissing = !email || !name || !password;
 
@@ -60,17 +60,11 @@ async function seedOfficeSettings() {
     return null;
   }
 
-  const latitude = parseFloat(import.meta.env?.OFFICE_LATITUDE ?? process.env.OFFICE_LATITUDE);
-  const longitude = parseFloat(import.meta.env?.OFFICE_LONGITUDE ?? process.env.OFFICE_LONGITUDE);
-  const radiusMeters = parseInt(
-    import.meta.env?.OFFICE_RADIUS_METERS ?? process.env.OFFICE_RADIUS_METERS,
-    10
-  );
-  const maxGPSAccuracyMeters = parseInt(
-    import.meta.env?.MAX_GPS_ACCURACY_METERS ?? process.env.MAX_GPS_ACCURACY_METERS,
-    10
-  );
-  const geofenceEnabled = import.meta.env?.GEOFENCE_ENABLED ?? process.env.GEOFENCE_ENABLED;
+  const latitude = parseFloat(process.env.OFFICE_LATITUDE ?? '');
+  const longitude = parseFloat(process.env.OFFICE_LONGITUDE ?? '');
+  const radiusMeters = parseInt(process.env.OFFICE_RADIUS_METERS ?? '', 10);
+  const maxGPSAccuracyMeters = parseInt(process.env.MAX_GPS_ACCURACY_METERS ?? '', 10);
+  const geofenceEnabled = process.env.GEOFENCE_ENABLED;
 
   const initialValueNotExist =
     Number.isNaN(latitude) ||

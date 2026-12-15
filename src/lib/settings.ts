@@ -39,33 +39,17 @@ export const getEffectiveOfficeSettings = async (): Promise<EffectiveOfficeSetti
     .orderBy(asc(officeSettingTable.id))
     .limit(1);
 
-  const envLat = parseEnvFloat(
-    import.meta.env?.OFFICE_LATITUDE ?? process.env.OFFICE_LATITUDE
-  );
-  const envLng = parseEnvFloat(
-    import.meta.env?.OFFICE_LONGITUDE ?? process.env.OFFICE_LONGITUDE
-  );
-  const envRadius = parseEnvInt(
-    import.meta.env?.OFFICE_RADIUS_METERS ?? process.env.OFFICE_RADIUS_METERS,
-    100
-  );
-  const envMaxAcc = parseEnvInt(
-    import.meta.env?.MAX_GPS_ACCURACY_METERS ?? process.env.MAX_GPS_ACCURACY_METERS,
-    100
-  );
-  const envGeofence =
-    (import.meta.env?.GEOFENCE_ENABLED ?? process.env.GEOFENCE_ENABLED ?? 'true') ===
-    'true';
-  const envCidrs =
-    import.meta.env?.ALLOWED_IP_CIDRS ?? process.env.ALLOWED_IP_CIDRS ?? '';
-  const envAudioMode = (import.meta.env?.AUDIO_MODE ??
-    process.env.AUDIO_MODE ??
-    'CHIMES_ONLY') as AudioMode;
-  const envVolume =
-    parseEnvFloat(import.meta.env?.AUDIO_VOLUME ?? process.env.AUDIO_VOLUME) ?? 0.8;
-  const envEarlyPolicy = (import.meta.env?.EARLY_CLOCKOUT_POLICY ??
-    process.env.EARLY_CLOCKOUT_POLICY ??
-    'ALLOW_AND_FLAG') as 'ALLOW_AND_FLAG' | 'REQUIRE_ADMIN';
+  const envLat = parseEnvFloat(process.env.OFFICE_LATITUDE);
+  const envLng = parseEnvFloat(process.env.OFFICE_LONGITUDE);
+  const envRadius = parseEnvInt(process.env.OFFICE_RADIUS_METERS, 100);
+  const envMaxAcc = parseEnvInt(process.env.MAX_GPS_ACCURACY_METERS, 100);
+  const envGeofence = (process.env.GEOFENCE_ENABLED ?? 'true') === 'true';
+  const envCidrs = process.env.ALLOWED_IP_CIDRS ?? '';
+  const envAudioMode = (process.env.AUDIO_MODE ?? 'CHIMES_ONLY') as AudioMode;
+  const envVolume = parseEnvFloat(process.env.AUDIO_VOLUME) ?? 0.8;
+  const envEarlyPolicy = (process.env.EARLY_CLOCKOUT_POLICY ?? 'ALLOW_AND_FLAG') as
+    | 'ALLOW_AND_FLAG'
+    | 'REQUIRE_ADMIN';
 
   if (!row) {
     return {

@@ -1,12 +1,12 @@
+'use client';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { actions } from 'astro:actions';
 import {
   keepPreviousData,
-  QueryClient,
-  QueryClientProvider,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { getShiftTemplates, toggleArchiveShiftTemplate } from '@/actions/shifts';
 import {
   flexRender,
   getCoreRowModel,
@@ -30,19 +30,10 @@ import type {
   ShiftTemplatesResponse,
   ShiftTemplateSortKey,
 } from '@/lib/shifts-directory';
-import { Alert } from './alert';
-import { Badge } from './badge';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { DataTable, type DataTableColumnToggle } from './data-table';
-import { Skeleton } from './skeleton';
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 15_000,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
+import { Skeleton } from '@/components/ui/skeleton';
 
 const COLUMN_LABELS: Record<string, string> = {
   name: 'Shift name',
@@ -126,7 +117,7 @@ function ShiftTemplatesDataTableInner({
       { page, pageSize, sortBy, sortDir, search: debouncedSearch },
     ],
     queryFn: async () => {
-      const res = await actions.shifts.getShiftTemplates({
+      const res = await getShiftTemplates({
         page,
         pageSize,
         sortBy,
@@ -145,11 +136,7 @@ function ShiftTemplatesDataTableInner({
   const handleToggleArchive = async (shift: ShiftTemplateRow) => {
     setBusyId(shift.id);
     setActionBanner(null);
-    const fd = new FormData();
-    fd.set('shiftId', String(shift.id));
-    fd.set('archive', shift.isArchived ? 'false' : 'true');
-
-    const res = await actions.shifts.toggleArchiveShiftTemplate(fd);
+    const res = await toggleArchiveShiftTemplate(shift.id, !shift.isArchived);
     setBusyId(null);
     if (res.error) {
       setActionBanner({ text: res.error.message, isError: true });
@@ -445,10 +432,6 @@ export default function ShiftTemplatesDataTable({
 }: {
   initialData: ShiftTemplatesResponse;
 }) {
-  return (
-    <QueryClientProvider client={queryClient}>
-      <ShiftTemplatesDataTableInner initialData={initialData} />
-    </QueryClientProvider>
-  );
+  return <ShiftTemplatesDataTableInner initialData={initialData} />;
 }
 

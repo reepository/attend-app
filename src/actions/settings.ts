@@ -1,5 +1,8 @@
-import { ActionError, defineAction } from 'astro:actions';
-import { z } from 'astro/zod';
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
+import { z } from 'zod';
 import { asc, eq } from 'drizzle-orm';
 import { db } from '@/db';
 import {
@@ -13,138 +16,135 @@ import {
   officeSettingTable,
   shiftsTable,
 } from '@/db/schema';
+import { actionErr, actionOk, type ActionResult } from '@/lib/action-result';
 import { SESSION_COOKIE_NAME } from '@/lib/auth';
+import { getCurrentAdmin } from '@/lib/session';
 
-const requireAdmin = (locals: App.Locals) => {
-  if (!locals.admin) {
-    throw new ActionError({
-      code: 'UNAUTHORIZED',
-      message: 'You must be logged in as an admin.',
-    });
+const updateOfficeSettingsSchema = z.object({
+  officeName: z.string().trim().min(2, 'Office name must be at least 2 characters'),
+  latitude: z.coerce.number().min(-90).max(90),
+  longitude: z.coerce.number().min(-180).max(180),
+  radiusMeters: z.coerce.number().int().min(10).max(10000),
+  maxGPSAccuracyMeters: z.coerce.number().int().min(10).max(5000),
+  geofenceEnabled: z
+    .enum(['true', 'false', 'on'])
+    .nullish()
+    .transform((val) => val === 'true' || val === 'on'),
+  allowedIpCidrs: z
+    .string()
+    .nullish()
+    .transform((val) => val?.trim() || null),
+  audioMode: z.enum([
+    'CHIMES_ONLY',
+    'CHIMES_AND_VOICE',
+    'CUSTOM_AUDIO_FILES',
+    'SILENT_VISUAL_ONLY',
+  ]),
+  earlyClockoutPolicy: z.enum(['ALLOW_AND_FLAG', 'REQUIRE_ADMIN']),
+});
+
+export async function updateOfficeSettings(
+  formData: FormData
+): Promise<ActionResult<{ success: true }>> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
+
+  const parsed = updateOfficeSettingsSchema.safeParse({
+    officeName: formData.get('officeName'),
+    latitude: formData.get('latitude'),
+    longitude: formData.get('longitude'),
+    radiusMeters: formData.get('radiusMeters'),
+    maxGPSAccuracyMeters: formData.get('maxGPSAccuracyMeters'),
+    geofenceEnabled: formData.get('geofenceEnabled') ?? undefined,
+    allowedIpCidrs: formData.get('allowedIpCidrs') ?? undefined,
+    audioMode: formData.get('audioMode'),
+    earlyClockoutPolicy: formData.get('earlyClockoutPolicy'),
+  });
+
+  if (!parsed.success) {
+    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid settings.');
   }
-  return locals.admin;
-};
 
-export const settingsActions = {
-  updateOfficeSettings: defineAction({
-    accept: 'form',
-    input: z.object({
-      officeName: z.string().trim().min(2, 'Office name must be at least 2 characters'),
-      latitude: z.coerce.number().min(-90).max(90),
-      longitude: z.coerce.number().min(-180).max(180),
-      radiusMeters: z.coerce.number().int().min(10).max(10000),
-      maxGPSAccuracyMeters: z.coerce.number().int().min(10).max(5000),
-      geofenceEnabled: z
-        .enum(['true', 'false', 'on'])
-        .nullish()
-        .transform((val) => val === 'true' || val === 'on'),
-      allowedIpCidrs: z
-        .string()
-        .nullish()
-        .transform((val) => val?.trim() || null),
-      audioMode: z.enum([
-        'CHIMES_ONLY',
-        'CHIMES_AND_VOICE',
-        'CUSTOM_AUDIO_FILES',
-        'SILENT_VISUAL_ONLY',
-      ]),
-      earlyClockoutPolicy: z.enum(['ALLOW_AND_FLAG', 'REQUIRE_ADMIN']),
-    }),
-    handler: async (input, context) => {
-      const admin = requireAdmin(context.locals);
+  const [existing] = await db
+    .select({ id: officeSettingTable.id })
+    .from(officeSettingTable)
+    .orderBy(asc(officeSettingTable.id))
+    .limit(1);
 
-      const [existing] = await db
-        .select({ id: officeSettingTable.id })
-        .from(officeSettingTable)
-        .orderBy(asc(officeSettingTable.id))
-        .limit(1);
+  const values = {
+    officeName: parsed.data.officeName,
+    latitude: parsed.data.latitude,
+    longitude: parsed.data.longitude,
+    radiusMeters: parsed.data.radiusMeters,
+    maxGPSAccuracyMeters: parsed.data.maxGPSAccuracyMeters,
+    geofenceEnabled: parsed.data.geofenceEnabled,
+    allowedIpCidrs: parsed.data.allowedIpCidrs,
+    audioMode: parsed.data.audioMode,
+    earlyClockoutPolicy: parsed.data.earlyClockoutPolicy,
+    updatedAt: new Date(),
+  };
 
-      const values = {
-        officeName: input.officeName,
-        latitude: input.latitude,
-        longitude: input.longitude,
-        radiusMeters: input.radiusMeters,
-        maxGPSAccuracyMeters: input.maxGPSAccuracyMeters,
-        geofenceEnabled: input.geofenceEnabled,
-        allowedIpCidrs: input.allowedIpCidrs,
-        audioMode: input.audioMode,
-        earlyClockoutPolicy: input.earlyClockoutPolicy,
-        updatedAt: new Date(),
-      };
+  let savedId: number;
+  if (existing) {
+    await db
+      .update(officeSettingTable)
+      .set(values)
+      .where(eq(officeSettingTable.id, existing.id));
+    savedId = existing.id;
+  } else {
+    const [inserted] = await db
+      .insert(officeSettingTable)
+      .values(values)
+      .returning({ id: officeSettingTable.id });
+    savedId = inserted.id;
+  }
 
-      let savedId: number;
-      if (existing) {
-        await db
-          .update(officeSettingTable)
-          .set(values)
-          .where(eq(officeSettingTable.id, existing.id));
-        savedId = existing.id;
-      } else {
-        const [inserted] = await db
-          .insert(officeSettingTable)
-          .values(values)
-          .returning({ id: officeSettingTable.id });
-        savedId = inserted.id;
-      }
-
-      await db.insert(auditLogsTable).values({
-        actorAdminId: admin.id,
-        action: 'UPDATE_GEOFENCE',
-        targetType: 'office_settings',
-        targetId: String(savedId),
-        metadata: {
-          officeName: input.officeName,
-          latitude: input.latitude,
-          longitude: input.longitude,
-          radiusMeters: input.radiusMeters,
-          geofenceEnabled: input.geofenceEnabled,
-          audioMode: input.audioMode,
-        },
-      });
-
-      return { success: true };
+  await db.insert(auditLogsTable).values({
+    actorAdminId: admin.id,
+    action: 'UPDATE_GEOFENCE',
+    targetType: 'office_settings',
+    targetId: String(savedId),
+    metadata: {
+      officeName: parsed.data.officeName,
+      latitude: parsed.data.latitude,
+      longitude: parsed.data.longitude,
+      radiusMeters: parsed.data.radiusMeters,
+      geofenceEnabled: parsed.data.geofenceEnabled,
+      audioMode: parsed.data.audioMode,
     },
-  }),
+  });
 
-  /**
-   * Factory reset: wipes all database tables and resets the app back to /setup.
-   * Restricted strictly to SUPER_ADMIN with explicit confirmation text.
-   */
-  wipeEverything: defineAction({
-    accept: 'form',
-    input: z.object({
-      confirmation: z.string().trim(),
-    }),
-    handler: async (input, context) => {
-      const admin = requireAdmin(context.locals);
-      if (admin.role !== 'SUPER_ADMIN') {
-        throw new ActionError({
-          code: 'FORBIDDEN',
-          message: 'Only SUPER_ADMIN can wipe all system data.',
-        });
-      }
+  revalidatePath('/admin/settings');
+  return actionOk({ success: true });
+}
 
-      if (input.confirmation !== 'WIPE EVERYTHING') {
-        throw new ActionError({
-          code: 'BAD_REQUEST',
-          message: 'Please type "WIPE EVERYTHING" exactly to confirm.',
-        });
-      }
+export async function wipeEverything(
+  formData: FormData
+): Promise<ActionResult<{ success: true }>> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
 
-      await db.delete(attendanceLogsTable);
-      await db.delete(employeeShiftsTable);
-      await db.delete(employeeFaceEmbeddingTable);
-      await db.delete(employeeTable);
-      await db.delete(shiftsTable);
-      await db.delete(officeSettingTable);
-      await db.delete(auditLogsTable);
-      await db.delete(adminSessionTable);
-      await db.delete(adminTable);
+  if (admin.role !== 'SUPER_ADMIN') {
+    return actionErr('FORBIDDEN', 'Only SUPER_ADMIN can wipe all system data.');
+  }
 
-      context.cookies.delete(SESSION_COOKIE_NAME, { path: '/' });
+  const confirmation = String(formData.get('confirmation') ?? '').trim();
+  if (confirmation !== 'WIPE EVERYTHING') {
+    return actionErr('BAD_REQUEST', 'Please type "WIPE EVERYTHING" exactly to confirm.');
+  }
 
-      return { success: true };
-    },
-  }),
-};
+  await db.delete(attendanceLogsTable);
+  await db.delete(employeeShiftsTable);
+  await db.delete(employeeFaceEmbeddingTable);
+  await db.delete(employeeTable);
+  await db.delete(shiftsTable);
+  await db.delete(officeSettingTable);
+  await db.delete(auditLogsTable);
+  await db.delete(adminSessionTable);
+  await db.delete(adminTable);
 
+  const cookieStore = await cookies();
+  cookieStore.delete(SESSION_COOKIE_NAME);
+
+  return actionOk({ success: true });
+}

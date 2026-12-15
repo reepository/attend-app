@@ -1,5 +1,7 @@
-import { ActionError, defineAction } from 'astro:actions';
-import { z } from 'astro/zod';
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db';
 import {
@@ -7,312 +9,317 @@ import {
   employeeFaceEmbeddingTable,
   employeeTable,
 } from '@/db/schema';
+import { actionErr, actionOk, type ActionResult } from '@/lib/action-result';
 import { generateToken } from '@/lib/auth';
 import { encryptEmbedding } from '@/lib/crypto';
-import { fetchEmployeesDirectory } from '@/lib/employees';
+import {
+  fetchEmployeesDirectory,
+  type EmployeesDirectoryResponse,
+  type EmployeeSortKey,
+} from '@/lib/employees';
 import { getFaceModelVersion, normalizeVector } from '@/lib/face';
+import { getCurrentAdmin } from '@/lib/session';
 
-const requireAdmin = (locals: App.Locals) => {
-  if (!locals.admin) {
-    throw new ActionError({
-      code: 'UNAUTHORIZED',
-      message: 'You must be logged in as an admin.',
-    });
+const createEmployeeSchema = z.object({
+  employeeCode: z
+    .string()
+    .trim()
+    .min(2, 'Employee code is required (e.g. EMP-001)')
+    .transform((val) => val.toUpperCase()),
+  name: z.string().trim().min(2, 'Full name must be at least 2 characters'),
+  allowOffsite: z
+    .enum(['true', 'false', 'on'])
+    .nullish()
+    .transform((val) => val === 'true' || val === 'on'),
+});
+
+const updateEmployeeSchema = z.object({
+  employeeId: z.coerce.number().int().positive(),
+  employeeCode: z
+    .string()
+    .trim()
+    .min(2, 'Employee code is required')
+    .transform((val) => val.toUpperCase()),
+  name: z.string().trim().min(2, 'Full name must be at least 2 characters'),
+  allowOffsite: z
+    .enum(['true', 'false', 'on'])
+    .nullish()
+    .transform((val) => val === 'true' || val === 'on'),
+});
+
+const enrollFaceSchema = z.object({
+  employeeId: z.number().int().positive(),
+  consentAccepted: z.literal(true),
+  samples: z
+    .array(
+      z.object({
+        label: z.string().min(1).max(40),
+        vector: z.array(z.number().finite()).min(64).max(2048),
+      })
+    )
+    .min(3, 'At least 3 face samples are required')
+    .max(5, 'Maximum 5 face samples allowed'),
+});
+
+const getDirectorySchema = z.object({
+  page: z.number().int().min(1).default(1),
+  pageSize: z.number().int().min(1).max(100).default(10),
+  sortBy: z
+    .enum(['id', 'name', 'employeeCode', 'allowOffsite', 'faceSampleCount', 'isActive'])
+    .default('id'),
+  sortDir: z.enum(['asc', 'desc']).default('asc'),
+  search: z.string().max(100).optional().default(''),
+});
+
+export async function createEmployee(formData: FormData): Promise<
+  ActionResult<{
+    success: true;
+    employee: { id: number; name: string; employeeCode: string };
+  }>
+> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
+
+  const parsed = createEmployeeSchema.safeParse({
+    employeeCode: formData.get('employeeCode'),
+    name: formData.get('name'),
+    allowOffsite: formData.get('allowOffsite') ?? undefined,
+  });
+
+  if (!parsed.success) {
+    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid input.');
   }
-  return locals.admin;
-};
 
-export const employeeActions = {
-  /**
-   * 1. Create a new employee with a unique personal check-in token
-   */
-  createEmployee: defineAction({
-    accept: 'form',
-    input: z.object({
-      employeeCode: z
-        .string()
-        .trim()
-        .min(2, 'Employee code is required (e.g. EMP-001)')
-        .transform((val) => val.toUpperCase()),
-      name: z.string().trim().min(2, 'Full name must be at least 2 characters'),
-      allowOffsite: z
-        .enum(['true', 'false', 'on'])
-        .optional()
-        .transform((val) => val === 'true' || val === 'on'),
-    }),
-    handler: async (input, context) => {
-      requireAdmin(context.locals);
+  const [existing] = await db
+    .select({ id: employeeTable.id })
+    .from(employeeTable)
+    .where(eq(employeeTable.employeeCode, parsed.data.employeeCode))
+    .limit(1);
 
-      const [existing] = await db
-        .select({ id: employeeTable.id })
-        .from(employeeTable)
-        .where(eq(employeeTable.employeeCode, input.employeeCode))
-        .limit(1);
+  if (existing) {
+    return actionErr(
+      'CONFLICT',
+      `Employee code "${parsed.data.employeeCode}" is already in use.`
+    );
+  }
 
-      if (existing) {
-        throw new ActionError({
-          code: 'CONFLICT',
-          message: `Employee code "${input.employeeCode}" is already in use.`,
-        });
-      }
+  const personalToken = generateToken(24);
+  const [created] = await db
+    .insert(employeeTable)
+    .values({
+      employeeCode: parsed.data.employeeCode,
+      name: parsed.data.name,
+      personalToken,
+      allowOffsite: parsed.data.allowOffsite,
+      isActive: true,
+    })
+    .returning();
 
-      const personalToken = generateToken(24);
+  revalidatePath('/admin/employees');
+  revalidatePath('/admin');
+  return actionOk({
+    success: true,
+    employee: { id: created.id, name: created.name, employeeCode: created.employeeCode },
+  });
+}
 
-      const [created] = await db
-        .insert(employeeTable)
-        .values({
-          employeeCode: input.employeeCode,
-          name: input.name,
-          personalToken,
-          allowOffsite: input.allowOffsite,
-          isActive: true,
-        })
-        .returning();
+export async function updateEmployee(
+  formData: FormData
+): Promise<ActionResult<{ success: true }>> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
 
-      return { success: true, employee: created };
+  const parsed = updateEmployeeSchema.safeParse({
+    employeeId: formData.get('employeeId'),
+    employeeCode: formData.get('employeeCode'),
+    name: formData.get('name'),
+    allowOffsite: formData.get('allowOffsite') ?? undefined,
+  });
+
+  if (!parsed.success) {
+    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid input.');
+  }
+
+  const [updated] = await db
+    .update(employeeTable)
+    .set({
+      employeeCode: parsed.data.employeeCode,
+      name: parsed.data.name,
+      allowOffsite: parsed.data.allowOffsite,
+    })
+    .where(eq(employeeTable.id, parsed.data.employeeId))
+    .returning();
+
+  if (!updated) return actionErr('NOT_FOUND', 'Employee not found.');
+
+  revalidatePath('/admin/employees');
+  return actionOk({ success: true });
+}
+
+export async function rotateEmployeeToken(
+  employeeId: number
+): Promise<ActionResult<{ success: true; employee: { id: number; name: string; personalToken: string } }>> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
+
+  const parsedId = z.number().int().positive().safeParse(employeeId);
+  if (!parsedId.success) return actionErr('BAD_REQUEST', 'Invalid employee ID.');
+
+  const newPersonalToken = generateToken(24);
+  const [updated] = await db
+    .update(employeeTable)
+    .set({ personalToken: newPersonalToken })
+    .where(eq(employeeTable.id, parsedId.data))
+    .returning({
+      id: employeeTable.id,
+      name: employeeTable.name,
+      personalToken: employeeTable.personalToken,
+    });
+
+  if (!updated) return actionErr('NOT_FOUND', 'Employee not found.');
+
+  revalidatePath('/admin/employees');
+  return actionOk({ success: true, employee: updated });
+}
+
+export async function toggleArchiveEmployee(
+  employeeId: number,
+  archive: boolean
+): Promise<ActionResult<{ success: true }>> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
+
+  const parsedId = z.number().int().positive().safeParse(employeeId);
+  if (!parsedId.success) return actionErr('BAD_REQUEST', 'Invalid employee ID.');
+
+  const [updated] = await db
+    .update(employeeTable)
+    .set({
+      isActive: !archive,
+      archivedAt: archive ? new Date() : null,
+    })
+    .where(eq(employeeTable.id, parsedId.data))
+    .returning({ id: employeeTable.id });
+
+  if (!updated) return actionErr('NOT_FOUND', 'Employee not found.');
+
+  revalidatePath('/admin/employees');
+  revalidatePath('/admin');
+  return actionOk({ success: true });
+}
+
+export async function enrollEmployeeFace(input: {
+  employeeId: number;
+  consentAccepted: true;
+  samples: { label: string; vector: number[] }[];
+}): Promise<
+  ActionResult<{ success: true; employeeName: string; sampleCount: number }>
+> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
+
+  const parsed = enrollFaceSchema.safeParse(input);
+  if (!parsed.success) {
+    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid face data.');
+  }
+
+  const [employee] = await db
+    .select({ id: employeeTable.id, name: employeeTable.name })
+    .from(employeeTable)
+    .where(eq(employeeTable.id, parsed.data.employeeId))
+    .limit(1);
+
+  if (!employee) return actionErr('NOT_FOUND', 'Employee not found.');
+
+  const modelVersion = getFaceModelVersion();
+  const encryptedRows = parsed.data.samples.map((sample) => {
+    const normalized = normalizeVector(sample.vector);
+    const encrypted = encryptEmbedding(normalized);
+    return {
+      employeeId: parsed.data.employeeId,
+      embeddingCiphertext: encrypted.ciphertext,
+      encryptionIv: encrypted.iv,
+      encryptionTag: encrypted.tag,
+      modelVersion,
+      sampleLabel: sample.label,
+    };
+  });
+
+  await db
+    .delete(employeeFaceEmbeddingTable)
+    .where(eq(employeeFaceEmbeddingTable.employeeId, parsed.data.employeeId));
+
+  await db.insert(employeeFaceEmbeddingTable).values(encryptedRows);
+
+  await db
+    .update(employeeTable)
+    .set({ biometricConsentAt: new Date() })
+    .where(eq(employeeTable.id, parsed.data.employeeId));
+
+  await db.insert(auditLogsTable).values({
+    actorAdminId: admin.id,
+    action: 'ENROLL_FACE',
+    targetType: 'employee',
+    targetId: String(parsed.data.employeeId),
+    metadata: {
+      sampleCount: encryptedRows.length,
+      modelVersion,
     },
-  }),
+  });
 
-  /**
-   * 2. Update employee details (name, employeeCode, allowOffsite)
-   */
-  updateEmployee: defineAction({
-    accept: 'form',
-    input: z.object({
-      employeeId: z.coerce.number().int().positive(),
-      employeeCode: z
-        .string()
-        .trim()
-        .min(2, 'Employee code is required')
-        .transform((val) => val.toUpperCase()),
-      name: z.string().trim().min(2, 'Full name must be at least 2 characters'),
-      allowOffsite: z
-        .enum(['true', 'false', 'on'])
-        .optional()
-        .transform((val) => val === 'true' || val === 'on'),
-    }),
-    handler: async (input, context) => {
-      requireAdmin(context.locals);
+  revalidatePath('/admin/employees');
+  return actionOk({
+    success: true,
+    employeeName: employee.name,
+    sampleCount: encryptedRows.length,
+  });
+}
 
-      const [updated] = await db
-        .update(employeeTable)
-        .set({
-          employeeCode: input.employeeCode,
-          name: input.name,
-          allowOffsite: input.allowOffsite,
-        })
-        .where(eq(employeeTable.id, input.employeeId))
-        .returning();
+export async function wipeEmployeeFace(
+  employeeId: number
+): Promise<ActionResult<{ success: true }>> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
 
-      if (!updated) {
-        throw new ActionError({
-          code: 'NOT_FOUND',
-          message: 'Employee not found.',
-        });
-      }
+  const parsedId = z.number().int().positive().safeParse(employeeId);
+  if (!parsedId.success) return actionErr('BAD_REQUEST', 'Invalid employee ID.');
 
-      return { success: true, employee: updated };
-    },
-  }),
+  await db
+    .delete(employeeFaceEmbeddingTable)
+    .where(eq(employeeFaceEmbeddingTable.employeeId, parsedId.data));
 
-  /**
-   * 3. Rotate an employee's personal check-in link token
-   */
-  rotateEmployeeToken: defineAction({
-    accept: 'form',
-    input: z.object({
-      employeeId: z.coerce.number().int().positive(),
-    }),
-    handler: async (input, context) => {
-      requireAdmin(context.locals);
+  await db
+    .update(employeeTable)
+    .set({ biometricConsentAt: null })
+    .where(eq(employeeTable.id, parsedId.data));
 
-      const newPersonalToken = generateToken(24);
+  await db.insert(auditLogsTable).values({
+    actorAdminId: admin.id,
+    action: 'DELETE_FACE',
+    targetType: 'employee',
+    targetId: String(parsedId.data),
+    metadata: { reason: 'admin-wipe' },
+  });
 
-      const [updated] = await db
-        .update(employeeTable)
-        .set({
-          personalToken: newPersonalToken,
-        })
-        .where(eq(employeeTable.id, input.employeeId))
-        .returning({
-          id: employeeTable.id,
-          name: employeeTable.name,
-          personalToken: employeeTable.personalToken,
-        });
+  revalidatePath('/admin/employees');
+  return actionOk({ success: true });
+}
 
-      if (!updated) {
-        throw new ActionError({
-          code: 'NOT_FOUND',
-          message: 'Employee not found.',
-        });
-      }
+export async function getEmployeesDirectory(input: {
+  page?: number;
+  pageSize?: number;
+  sortBy?: EmployeeSortKey;
+  sortDir?: 'asc' | 'desc';
+  search?: string;
+}): Promise<ActionResult<EmployeesDirectoryResponse>> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
 
-      return { success: true, employee: updated };
-    },
-  }),
+  const parsed = getDirectorySchema.safeParse(input);
+  if (!parsed.success) {
+    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid query.');
+  }
 
-  /**
-   * 4. Soft-archive or restore an employee
-   */
-  toggleArchiveEmployee: defineAction({
-    accept: 'form',
-    input: z.object({
-      employeeId: z.coerce.number().int().positive(),
-      archive: z.enum(['true', 'false']).transform((val) => val === 'true'),
-    }),
-    handler: async (input, context) => {
-      requireAdmin(context.locals);
-
-      const [updated] = await db
-        .update(employeeTable)
-        .set({
-          isActive: !input.archive,
-          archivedAt: input.archive ? new Date() : null,
-        })
-        .where(eq(employeeTable.id, input.employeeId))
-        .returning();
-
-      if (!updated) {
-        throw new ActionError({
-          code: 'NOT_FOUND',
-          message: 'Employee not found.',
-        });
-      }
-
-      return { success: true, employee: updated };
-    },
-  }),
-
-  /**
-   * 5. Enroll 3-5 encrypted face embeddings for an employee (JSON payload)
-   */
-  enrollEmployeeFace: defineAction({
-    accept: 'json',
-    input: z.object({
-      employeeId: z.number().int().positive(),
-      consentAccepted: z.literal(true),
-      samples: z
-        .array(
-          z.object({
-            label: z.string().min(1).max(40),
-            vector: z
-              .array(z.number().finite())
-              .min(64)
-              .max(2048),
-          })
-        )
-        .min(3, 'At least 3 face samples are required')
-        .max(5, 'Maximum 5 face samples allowed'),
-    }),
-    handler: async (input, context) => {
-      const admin = requireAdmin(context.locals);
-
-      const [employee] = await db
-        .select({ id: employeeTable.id, name: employeeTable.name })
-        .from(employeeTable)
-        .where(eq(employeeTable.id, input.employeeId))
-        .limit(1);
-
-      if (!employee) {
-        throw new ActionError({
-          code: 'NOT_FOUND',
-          message: 'Employee not found.',
-        });
-      }
-
-      const modelVersion = getFaceModelVersion();
-      const encryptedRows = input.samples.map((sample) => {
-        const normalized = normalizeVector(sample.vector);
-        const encrypted = encryptEmbedding(normalized);
-        return {
-          employeeId: input.employeeId,
-          embeddingCiphertext: encrypted.ciphertext,
-          encryptionIv: encrypted.iv,
-          encryptionTag: encrypted.tag,
-          modelVersion,
-          sampleLabel: sample.label,
-        };
-      });
-
-      await db
-        .delete(employeeFaceEmbeddingTable)
-        .where(eq(employeeFaceEmbeddingTable.employeeId, input.employeeId));
-
-      await db.insert(employeeFaceEmbeddingTable).values(encryptedRows);
-
-      await db
-        .update(employeeTable)
-        .set({ biometricConsentAt: new Date() })
-        .where(eq(employeeTable.id, input.employeeId));
-
-      await db.insert(auditLogsTable).values({
-        actorAdminId: admin.id,
-        action: 'ENROLL_FACE',
-        targetType: 'employee',
-        targetId: String(input.employeeId),
-        metadata: {
-          sampleCount: encryptedRows.length,
-          modelVersion,
-        },
-      });
-
-      return {
-        success: true,
-        employeeName: employee.name,
-        sampleCount: encryptedRows.length,
-      };
-    },
-  }),
-
-  /**
-   * 6. Permanently wipe an employee's biometric face embeddings (UU PDP / GDPR erasure)
-   */
-  wipeEmployeeFace: defineAction({
-    accept: 'form',
-    input: z.object({
-      employeeId: z.coerce.number().int().positive(),
-    }),
-    handler: async (input, context) => {
-      const admin = requireAdmin(context.locals);
-
-      await db
-        .delete(employeeFaceEmbeddingTable)
-        .where(eq(employeeFaceEmbeddingTable.employeeId, input.employeeId));
-
-      await db
-        .update(employeeTable)
-        .set({ biometricConsentAt: null })
-        .where(eq(employeeTable.id, input.employeeId));
-
-      await db.insert(auditLogsTable).values({
-        actorAdminId: admin.id,
-        action: 'DELETE_FACE',
-        targetType: 'employee',
-        targetId: String(input.employeeId),
-        metadata: { reason: 'admin-wipe' },
-      });
-
-      return { success: true };
-    },
-  }),
-
-  /**
-   * 7. Paginated, sortable, searchable query for Employee Directory
-   */
-  getEmployeesDirectory: defineAction({
-    accept: 'json',
-    input: z.object({
-      page: z.number().int().min(1).default(1),
-      pageSize: z.number().int().min(1).max(100).default(10),
-      sortBy: z
-        .enum(['id', 'name', 'employeeCode', 'allowOffsite', 'faceSampleCount', 'isActive'])
-        .default('id'),
-      sortDir: z.enum(['asc', 'desc']).default('asc'),
-      search: z.string().max(100).optional().default(''),
-    }),
-    handler: async (input, context) => {
-      requireAdmin(context.locals);
-      return fetchEmployeesDirectory(input);
-    },
-  }),
-};
+  const data = await fetchEmployeesDirectory(parsed.data);
+  return actionOk(data);
+}

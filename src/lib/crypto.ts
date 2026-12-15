@@ -10,7 +10,7 @@ export interface EncryptedEmbedding {
 }
 
 const getEncryptionKey = (): Buffer => {
-  const rawKey = import.meta.env?.BIOMETRIC_ENCRYPTION_KEY ?? process.env.BIOMETRIC_ENCRYPTION_KEY;
+  const rawKey = process.env.BIOMETRIC_ENCRYPTION_KEY;
 
   if (!rawKey) {
     throw new Error('Missing BIOMETRIC_ENCRYPTION_KEY environment variable');

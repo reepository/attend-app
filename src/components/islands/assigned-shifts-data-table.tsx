@@ -1,12 +1,12 @@
+'use client';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { actions } from 'astro:actions';
 import {
   keepPreviousData,
-  QueryClient,
-  QueryClientProvider,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { deleteEmployeeShift, getAssignedShifts } from '@/actions/shifts';
 import {
   flexRender,
   getCoreRowModel,
@@ -32,19 +32,10 @@ import type {
   AssignedShiftsResponse,
   AssignedShiftSortKey,
 } from '@/lib/shifts-directory';
-import { Alert } from './alert';
-import { Badge } from './badge';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { DataTable, type DataTableColumnToggle } from './data-table';
-import { Skeleton } from './skeleton';
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 15_000,
-      refetchOnWindowFocus: false,
-    },
-  },
-});
+import { Skeleton } from '@/components/ui/skeleton';
 
 const COLUMN_LABELS: Record<string, string> = {
   shiftDate: 'Shift date',
@@ -136,7 +127,7 @@ function AssignedShiftsDataTableInner({
       { page, pageSize, sortBy, sortDir, search: debouncedSearch },
     ],
     queryFn: async () => {
-      const res = await actions.shifts.getAssignedShifts({
+      const res = await getAssignedShifts({
         page,
         pageSize,
         sortBy,
@@ -155,10 +146,7 @@ function AssignedShiftsDataTableInner({
   const handleDeleteAssignment = async (item: AssignedShiftRow) => {
     setBusyId(item.id);
     setActionBanner(null);
-    const fd = new FormData();
-    fd.set('employeeShiftId', String(item.id));
-
-    const res = await actions.shifts.deleteEmployeeShift(fd);
+    const res = await deleteEmployeeShift(item.id);
     setBusyId(null);
     if (res.error) {
       setActionBanner({ text: res.error.message, isError: true });
@@ -502,10 +490,6 @@ export default function AssignedShiftsDataTable({
 }: {
   initialData: AssignedShiftsResponse;
 }) {
-  return (
-    <QueryClientProvider client={queryClient}>
-      <AssignedShiftsDataTableInner initialData={initialData} />
-    </QueryClientProvider>
-  );
+  return <AssignedShiftsDataTableInner initialData={initialData} />;
 }
 

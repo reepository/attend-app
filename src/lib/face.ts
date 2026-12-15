@@ -37,23 +37,13 @@ export const cosineSimilarity = (a: number[], b: number[]): number => {
 };
 
 export const getFaceSimilarityThreshold = (): number =>
-  parseFloat(
-    import.meta.env?.FACE_SIMILARITY_THRESHOLD ??
-      process.env.FACE_SIMILARITY_THRESHOLD ??
-      '0.65'
-  );
+  parseFloat(process.env.FACE_SIMILARITY_THRESHOLD ?? '0.65');
 
 export const getFaceSecondBestMargin = (): number =>
-  parseFloat(
-    import.meta.env?.FACE_SECOND_BEST_MARGIN ??
-      process.env.FACE_SECOND_BEST_MARGIN ??
-      '0.08'
-  );
+  parseFloat(process.env.FACE_SECOND_BEST_MARGIN ?? '0.08');
 
 export const getFaceModelVersion = (): string =>
-  import.meta.env?.FACE_MODEL_VERSION ??
-  process.env.FACE_MODEL_VERSION ??
-  'human-v1';
+  process.env.FACE_MODEL_VERSION ?? 'human-v1';
 
 export interface OneToOneMatchResult {
   matched: boolean;

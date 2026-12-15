@@ -8,33 +8,16 @@ import {
 import { calculateOvertime } from '@/lib/overtime';
 
 export const getBusinessTimezone = (): string =>
-  import.meta.env?.BUSINESS_TIMEZONE ??
-  process.env.BUSINESS_TIMEZONE ??
-  'Asia/Jakarta';
+  process.env.BUSINESS_TIMEZONE ?? 'Asia/Jakarta';
 
 export const getCheckinEarlyMinutes = (): number =>
-  parseInt(
-    import.meta.env?.CHECKIN_EARLY_WINDOW_MINUTES ??
-      process.env.CHECKIN_EARLY_WINDOW_MINUTES ??
-      '60',
-    10
-  );
+  parseInt(process.env.CHECKIN_EARLY_WINDOW_MINUTES ?? '60', 10);
 
 export const getCheckoutLateMinutes = (): number =>
-  parseInt(
-    import.meta.env?.CHECKOUT_LATE_WINDOW_MINUTES ??
-      process.env.CHECKOUT_LATE_WINDOW_MINUTES ??
-      '180',
-    10
-  );
+  parseInt(process.env.CHECKOUT_LATE_WINDOW_MINUTES ?? '180', 10);
 
 export const getPunchDebounceSeconds = (): number =>
-  parseInt(
-    import.meta.env?.PUNCH_DEBOUNCE_SECONDS ??
-      process.env.PUNCH_DEBOUNCE_SECONDS ??
-      '120',
-    10
-  );
+  parseInt(process.env.PUNCH_DEBOUNCE_SECONDS ?? '120', 10);
 
 /**
  * Formats a Date object as YYYY-MM-DD in the configured BUSINESS_TIMEZONE.

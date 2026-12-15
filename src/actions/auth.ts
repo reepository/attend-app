@@ -1,8 +1,12 @@
-import { ActionError, defineAction } from 'astro:actions';
-import { z } from 'astro/zod';
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
+import { z } from 'zod';
 import { count, eq, sql } from 'drizzle-orm';
 import { db } from '@/db';
 import { adminSessionTable, adminTable, auditLogsTable } from '@/db/schema';
+import { actionErr, actionOk, type ActionResult } from '@/lib/action-result';
 import {
   SESSION_COOKIE_NAME,
   createAdminSession,
@@ -11,15 +15,12 @@ import {
   verifyHash,
 } from '@/lib/auth';
 import { checkRateLimit, resetRateLimit } from '@/lib/rate-limit';
+import { getCurrentAdmin, getRequestClientIp, getRequestUserAgent } from '@/lib/session';
 
-const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 
-const getMaxLoginAttempts = () => {
-  return parseInt(
-    import.meta.env?.LOGIN_MAX_ATTEMPTS_PER_15M ?? process.env.LOGIN_MAX_ATTEMPTS_PER_15M ?? '5',
-    10
-  );
-};
+const getMaxLoginAttempts = () =>
+  parseInt(process.env.LOGIN_MAX_ATTEMPTS_PER_15M ?? '5', 10);
 
 const passwordSchema = z
   .string()
@@ -31,254 +32,284 @@ const passwordSchema = z
   .regex(/[0-9]/, 'Password must include at least one number')
   .regex(/[^A-Za-z0-9\s]/, 'Password must include at least one special character');
 
-export const authActions = {
-  setupInitialAdmin: defineAction({
-    accept: 'form',
-    input: z.object({
-      name: z.string().trim().min(2, 'Name must be at least 2 characters'),
-      email: z.email('Please enter a valid email').trim(),
-      password: passwordSchema,
+const setupSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters'),
+  email: z.email('Please enter a valid email').trim(),
+  password: passwordSchema,
+});
+
+const loginSchema = z.object({
+  email: z.email('Please enter a valid email').trim(),
+  password: passwordSchema,
+});
+
+const createAdminSchema = z.object({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters'),
+  email: z.email('Please enter a valid email').trim(),
+  password: passwordSchema,
+  role: z.enum(['ADMIN', 'SUPER_ADMIN']).default('ADMIN'),
+});
+
+const revokeAdminSchema = z.object({
+  targetAdminId: z.coerce.number().int().positive(),
+  isActive: z
+    .enum(['true', 'false'])
+    .nullish()
+    .transform((val) => {
+      if (!val) return undefined;
+      return val === 'true';
     }),
-    handler: async (input, context) => {
-      const clientIp = context.clientAddress || 'unknown';
-      const rate = checkRateLimit(`setup:${clientIp}`, 5, LOGIN_WINDOW_MS);
+});
 
-      if (!rate.allowed) {
-        throw new ActionError({
-          code: 'TOO_MANY_REQUESTS',
-          message: `Too many attempts. Please try again in ${Math.ceil(rate.retryAfterSeconds / 60)} minutes`,
-        });
-      }
+export async function setupInitialAdmin(
+  formData: FormData
+): Promise<ActionResult<{ success: true }>> {
+  const parsed = setupSchema.safeParse({
+    name: formData.get('name'),
+    email: formData.get('email'),
+    password: formData.get('password'),
+  });
 
-      const [{ value: adminCount }] = await db.select({ value: count() }).from(adminTable);
-      if (adminCount > 0) {
-        throw new ActionError({
-          code: 'FORBIDDEN',
-          message: 'Initial setup already completed and locked',
-        });
-      }
+  if (!parsed.success) {
+    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid input.');
+  }
 
-      const passwordHash = await hashPassword(input.password);
-      const normalizedEmail = input.email.toLowerCase();
+  const clientIp = await getRequestClientIp();
+  const rate = checkRateLimit(`setup:${clientIp}`, 5, LOGIN_WINDOW_MS);
 
-      const [newAdmin] = await db
-        .insert(adminTable)
-        .values({
-          email: normalizedEmail,
-          name: input.name,
-          passwordHash,
-          role: 'SUPER_ADMIN',
-          sessionVersion: 1,
-          isActive: true,
-        })
-        .returning();
+  if (!rate.allowed) {
+    return actionErr(
+      'TOO_MANY_REQUESTS',
+      `Too many attempts. Please try again in ${Math.ceil(rate.retryAfterSeconds / 60)} minutes`
+    );
+  }
 
-      await db.insert(auditLogsTable).values({
-        actorAdminId: newAdmin.id,
-        action: 'BOOTSTRAP_ADMIN',
-        targetType: 'admin',
-        targetId: String(newAdmin.id),
-        metadata: { email: newAdmin.email, source: 'web-setup' },
-      });
+  const [{ value: adminCount }] = await db.select({ value: count() }).from(adminTable);
+  if (adminCount > 0) {
+    return actionErr('FORBIDDEN', 'Initial setup already completed and locked');
+  }
 
-      const userAgent = context.request.headers.get('user-agent');
-      const { token, expiresAt } = await createAdminSession(
-        newAdmin.id,
-        newAdmin.sessionVersion,
-        userAgent
-      );
+  const passwordHash = await hashPassword(parsed.data.password);
+  const normalizedEmail = parsed.data.email.toLowerCase();
 
-      context.cookies.set(SESSION_COOKIE_NAME, token, {
-        path: '/',
-        httpOnly: true,
-        secure: import.meta.env?.PROD,
-        sameSite: 'lax',
-        expires: expiresAt,
-      });
+  const [newAdmin] = await db
+    .insert(adminTable)
+    .values({
+      email: normalizedEmail,
+      name: parsed.data.name,
+      passwordHash,
+      role: 'SUPER_ADMIN',
+      sessionVersion: 1,
+      isActive: true,
+    })
+    .returning();
 
-      return { success: true };
+  await db.insert(auditLogsTable).values({
+    actorAdminId: newAdmin.id,
+    action: 'BOOTSTRAP_ADMIN',
+    targetType: 'admin',
+    targetId: String(newAdmin.id),
+    metadata: { email: newAdmin.email, source: 'web-setup' },
+  });
+
+  const userAgent = await getRequestUserAgent();
+  const { token, expiresAt } = await createAdminSession(
+    newAdmin.id,
+    newAdmin.sessionVersion,
+    userAgent
+  );
+
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE_NAME, token, {
+    path: '/',
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    expires: expiresAt,
+  });
+
+  return actionOk({ success: true });
+}
+
+export async function loginAdmin(formData: FormData): Promise<
+  ActionResult<{
+    success: true;
+    admin: { id: number; name: string; email: string; role: string };
+  }>
+> {
+  const parsed = loginSchema.safeParse({
+    email: formData.get('email'),
+    password: formData.get('password'),
+  });
+
+  if (!parsed.success) {
+    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid credentials.');
+  }
+
+  const clientIp = await getRequestClientIp();
+  const rateKey = `login:${clientIp}`;
+  const rate = checkRateLimit(rateKey, getMaxLoginAttempts(), LOGIN_WINDOW_MS);
+
+  if (!rate.allowed) {
+    return actionErr(
+      'TOO_MANY_REQUESTS',
+      `Too many login attempts. Please try again in ${Math.ceil(rate.retryAfterSeconds / 60)} minutes`
+    );
+  }
+
+  const normalizedEmail = parsed.data.email.toLowerCase();
+  const [admin] = await db
+    .select()
+    .from(adminTable)
+    .where(eq(adminTable.email, normalizedEmail))
+    .limit(1);
+
+  if (!admin || !admin.isActive) {
+    return actionErr(
+      'UNAUTHORIZED',
+      'This email is not registered yet. Please contact SUPER_ADMIN to create an account'
+    );
+  }
+
+  const isValidPassword = await verifyHash(parsed.data.password, admin.passwordHash);
+  if (!isValidPassword) {
+    return actionErr('UNAUTHORIZED', 'Password does not match. Please try again.');
+  }
+
+  resetRateLimit(rateKey);
+
+  const userAgent = await getRequestUserAgent();
+  const { token, expiresAt } = await createAdminSession(
+    admin.id,
+    admin.sessionVersion,
+    userAgent
+  );
+
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE_NAME, token, {
+    path: '/',
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    expires: expiresAt,
+  });
+
+  return actionOk({
+    success: true,
+    admin: {
+      id: admin.id,
+      name: admin.name,
+      email: admin.email,
+      role: admin.role,
     },
-  }),
-  loginAdmin: defineAction({
-    accept: 'form',
-    input: z.object({
-      email: z.email('Please enter a valid email').trim(),
-      password: passwordSchema,
-    }),
-    handler: async (input, context) => {
-      const clientIp = context.clientAddress || 'unknown';
-      const rateKey = `login:${clientIp}`;
-      const rate = checkRateLimit(rateKey, getMaxLoginAttempts(), LOGIN_WINDOW_MS);
+  });
+}
 
-      if (!rate.allowed) {
-        throw new ActionError({
-          code: 'TOO_MANY_REQUESTS',
-          message: `Too many login attempts. Please try again in ${Math.ceil(rate.retryAfterSeconds / 60)} minutes`,
-        });
-      }
+export async function logoutAdmin(): Promise<ActionResult<{ success: true }>> {
+  const cookieStore = await cookies();
+  const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (rawToken) await deleteAdminSession(rawToken);
+  cookieStore.delete(SESSION_COOKIE_NAME);
+  return actionOk({ success: true });
+}
 
-      const normalizedEmail = input.email.toLowerCase();
-      const [admin] = await db
-        .select()
-        .from(adminTable)
-        .where(eq(adminTable.email, normalizedEmail))
-        .limit(1);
+export async function createAdmin(formData: FormData): Promise<
+  ActionResult<{
+    success: true;
+    admin: { id: number; name: string; email: string; role: string };
+  }>
+> {
+  const currentAdmin = await getCurrentAdmin();
+  if (!currentAdmin || currentAdmin.role !== 'SUPER_ADMIN') {
+    return actionErr('FORBIDDEN', 'Only SUPER_ADMIN can create new admin accounts.');
+  }
 
-      if (!admin || !admin.isActive) {
-        throw new ActionError({
-          code: 'UNAUTHORIZED',
-          message:
-            'This email is not registered yet. Please contact SUPER_ADMIN to create an account',
-        });
-      }
+  const parsed = createAdminSchema.safeParse({
+    name: formData.get('name'),
+    email: formData.get('email'),
+    password: formData.get('password'),
+    role: formData.get('role') ?? 'ADMIN',
+  });
 
-      const isValidPassword = await verifyHash(input.password, admin.passwordHash);
-      if (!isValidPassword) {
-        throw new ActionError({
-          code: 'UNAUTHORIZED',
-          message: 'Password does not match. Please try again.',
-        });
-      }
+  if (!parsed.success) {
+    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid input.');
+  }
 
-      resetRateLimit(rateKey);
+  const normalizedEmail = parsed.data.email.toLowerCase();
+  const [existing] = await db
+    .select({ id: adminTable.id })
+    .from(adminTable)
+    .where(eq(adminTable.email, normalizedEmail))
+    .limit(1);
 
-      const userAgent = context.request.headers.get('user-agent');
-      const { token, expiresAt } = await createAdminSession(
-        admin.id,
-        admin.sessionVersion,
-        userAgent
-      );
+  if (existing) {
+    return actionErr('CONFLICT', 'An admin with this email already exists.');
+  }
 
-      context.cookies.set(SESSION_COOKIE_NAME, token, {
-        path: '/',
-        httpOnly: true,
-        secure: import.meta.env?.PROD,
-        sameSite: 'lax',
-        expires: expiresAt,
-      });
+  const passwordHash = await hashPassword(parsed.data.password);
+  const [created] = await db
+    .insert(adminTable)
+    .values({
+      name: parsed.data.name,
+      email: normalizedEmail,
+      passwordHash,
+      role: parsed.data.role,
+      isActive: true,
+      sessionVersion: 1,
+    })
+    .returning({
+      id: adminTable.id,
+      name: adminTable.name,
+      email: adminTable.email,
+      role: adminTable.role,
+    });
 
-      return {
-        success: true,
-        admin: {
-          id: admin.id,
-          name: admin.name,
-          email: admin.email,
-          role: admin.role,
-        },
-      };
-    },
-  }),
-  logoutAdmin: defineAction({
-    accept: 'form',
-    handler: async (_input, context) => {
-      const rawToken = context.cookies.get(SESSION_COOKIE_NAME)?.value;
-      if (rawToken) await deleteAdminSession(rawToken);
-      context.cookies.delete(SESSION_COOKIE_NAME, { path: '/' });
-      context.locals.admin = null;
-      return { success: true };
-    },
-  }),
-  createAdmin: defineAction({
-    accept: 'form',
-    input: z.object({
-      name: z.string().trim().min(2, 'Name must be at least 2 characters'),
-      email: z.email('Please enter a valid email').trim(),
-      password: passwordSchema,
-      role: z.enum(['ADMIN', 'SUPER_ADMIN']).default('ADMIN'),
-    }),
-    handler: async (input, context) => {
-      const currentAdmin = context.locals.admin;
+  await db.insert(auditLogsTable).values({
+    actorAdminId: currentAdmin.id,
+    action: 'CREATE_ADMIN',
+    targetType: 'admin',
+    targetId: String(created.id),
+    metadata: { email: normalizedEmail, role: parsed.data.role },
+  });
 
-      if (!currentAdmin || currentAdmin.role !== 'SUPER_ADMIN') {
-        throw new ActionError({
-          code: 'FORBIDDEN',
-          message: 'Only SUPER_ADMIN can create new admin accounts.',
-        });
-      }
+  revalidatePath('/admin/admins');
+  return actionOk({ success: true, admin: created });
+}
 
-      const normalizedEmail = input.email.toLowerCase();
-      const [exisiting] = await db
-        .select({ id: adminTable.id })
-        .from(adminTable)
-        .where(eq(adminTable.email, normalizedEmail))
-        .limit(1);
+export async function revokeAdminSession(
+  formData: FormData
+): Promise<ActionResult<{ success: true }>> {
+  const currentAdmin = await getCurrentAdmin();
+  if (!currentAdmin || currentAdmin.role !== 'SUPER_ADMIN') {
+    return actionErr('FORBIDDEN', 'Only SUPER_ADMIN can manage admin sessions.');
+  }
 
-      if (exisiting) {
-        throw new ActionError({
-          code: 'CONFLICT',
-          message: 'An admin with this email already exist',
-        });
-      }
+  const parsed = revokeAdminSchema.safeParse({
+    targetAdminId: formData.get('targetAdminId'),
+    isActive: formData.get('isActive') ?? undefined,
+  });
 
-      const passwordHash = await hashPassword(input.password);
-      const [created] = await db
-        .insert(adminTable)
-        .values({
-          name: input.name,
-          email: normalizedEmail,
-          passwordHash,
-          role: input.role,
-          isActive: true,
-          sessionVersion: 1,
-        })
-        .returning({
-          id: adminTable.id,
-          name: adminTable.name,
-          email: adminTable.email,
-          role: adminTable.role,
-        });
+  if (!parsed.success) {
+    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid input.');
+  }
 
-      await db.insert(auditLogsTable).values({
-        actorAdminId: currentAdmin.id,
-        action: 'CREATE_ADMIN',
-        targetType: 'admin',
-        targetId: String(created.id),
-        metadata: { email: normalizedEmail, role: input.role },
-      });
+  if (parsed.data.targetAdminId === currentAdmin.id && parsed.data.isActive === false) {
+    return actionErr('FORBIDDEN', 'You cannot deactivate your own account.');
+  }
 
-      return { success: true, admin: created };
-    },
-  }),
-  revokeAdminSession: defineAction({
-    accept: 'form',
-    input: z.object({
-      targetAdminId: z.coerce.number().int().positive(),
-      isActive: z
-        .enum(['true', 'false'])
-        .nullish()
-        .transform((val) => {
-          if (!val) return undefined;
-          return val === 'true';
-        }),
-    }),
-    handler: async (input, context) => {
-      const currentAdmin = context.locals.admin;
-      if (!currentAdmin || currentAdmin.role !== 'SUPER_ADMIN') {
-        throw new ActionError({
-          code: 'FORBIDDEN',
-          message: 'Only SUPER_ADMIN can manage admin sessions.',
-        });
-      }
+  await db
+    .update(adminTable)
+    .set({
+      sessionVersion: sql`${adminTable.sessionVersion} + 1`,
+      ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+      updatedAt: new Date(),
+    })
+    .where(eq(adminTable.id, parsed.data.targetAdminId));
 
-      if (input.targetAdminId === currentAdmin.id && input.isActive === false) {
-        throw new ActionError({
-          code: 'FORBIDDEN',
-          message: 'You cannot deactivate your own account.',
-        });
-      }
+  await db
+    .delete(adminSessionTable)
+    .where(eq(adminSessionTable.adminId, parsed.data.targetAdminId));
 
-      await db
-        .update(adminTable)
-        .set({
-          sessionVersion: sql`${adminTable.sessionVersion} + 1`,
-          ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
-          updatedAt: new Date(),
-        })
-        .where(eq(adminTable.id, input.targetAdminId));
-
-      await db.delete(adminSessionTable).where(eq(adminSessionTable.adminId, input.targetAdminId));
-
-      return { success: true };
-    },
-  }),
-};
+  revalidatePath('/admin/admins');
+  return actionOk({ success: true });
+}

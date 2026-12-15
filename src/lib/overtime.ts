@@ -8,29 +8,16 @@ export interface OvertimeConfig {
 }
 
 export const getOvertimeConfig = (): OvertimeConfig => {
-  const rawMode =
-    import.meta.env?.OVERTIME_MODE ??
-    process.env.OVERTIME_MODE ??
-    'MANUAL_APPROVAL';
+  const rawMode = process.env.OVERTIME_MODE ?? 'MANUAL_APPROVAL';
 
   const mode: OvertimeMode =
     rawMode === 'AUTO' || rawMode === 'PRE_APPROVED' || rawMode === 'MANUAL_APPROVAL'
       ? rawMode
       : 'MANUAL_APPROVAL';
 
-  const minThresholdMinutes = parseInt(
-    import.meta.env?.OVERTIME_MIN_THRESHOLD_MINUTES ??
-      process.env.OVERTIME_MIN_THRESHOLD_MINUTES ??
-      '15',
-    10
-  );
+  const minThresholdMinutes = parseInt(process.env.OVERTIME_MIN_THRESHOLD_MINUTES ?? '15', 10);
 
-  const roundingMinutes = parseInt(
-    import.meta.env?.OVERTIME_ROUNDING_MINUTES ??
-      process.env.OVERTIME_ROUNDING_MINUTES ??
-      '15',
-    10
-  );
+  const roundingMinutes = parseInt(process.env.OVERTIME_ROUNDING_MINUTES ?? '15', 10);
 
   return {
     mode,
