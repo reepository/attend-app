@@ -7,12 +7,12 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
-  getEmployeesDirectory,
   rotateEmployeeToken,
   toggleArchiveEmployee,
   updateEmployee,
   wipeEmployeeFace,
 } from '@/features/employees/actions/employees';
+import { fetchApiJson } from '@/lib/api-client';
 import {
   flexRender,
   getCoreRowModel,
@@ -114,17 +114,12 @@ function EmployeesDataTableInner({ initialData }: { initialData: EmployeesDirect
 
   const { data, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['employees-directory', { page, pageSize, sortBy, sortDir, search: debouncedSearch }],
-    queryFn: async () => {
-      const res = await getEmployeesDirectory({
-        page,
-        pageSize,
-        sortBy,
-        sortDir,
-        search: debouncedSearch,
-      });
-      if (res.error) throw new Error(res.error.message);
-      return res.data;
-    },
+    queryFn: ({ signal }) =>
+      fetchApiJson<EmployeesDirectoryResponse>(
+        '/api/employees',
+        { page, pageSize, sortBy, sortDir, search: debouncedSearch },
+        signal
+      ),
     initialData: isInitialQuery ? initialData : undefined,
     placeholderData: keepPreviousData,
   });

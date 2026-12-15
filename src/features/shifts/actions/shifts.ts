@@ -8,14 +8,6 @@ import { employeeShiftsTable, employeeTable, shiftsTable } from '@/db/schema';
 import { actionErr, actionOk, type ActionResult } from '@/lib/action-result';
 import { getCurrentAdmin } from '@/lib/session';
 import { computeShiftUtcBounds } from '@/lib/shifts';
-import {
-  fetchAssignedShifts,
-  fetchShiftTemplates,
-  type AssignedShiftsResponse,
-  type AssignedShiftSortKey,
-  type ShiftTemplatesResponse,
-  type ShiftTemplateSortKey,
-} from '@/features/shifts/services/shifts-directory';
 
 const normalizeTime = (t: string): string => (t.length === 5 ? `${t}:00` : t);
 
@@ -44,34 +36,6 @@ const assignBulkSchema = z.object({
     .nullish()
     .transform((val) => val === 'true' || val === 'on'),
   maxOvertimeMinutes: z.coerce.number().int().min(0).max(720).default(180),
-});
-
-const getAssignedShiftsSchema = z.object({
-  page: z.number().int().min(1).default(1),
-  pageSize: z.number().int().min(1).max(100).default(10),
-  sortBy: z
-    .enum([
-      'shiftDate',
-      'employeeName',
-      'employeeCode',
-      'shiftName',
-      'startTime',
-      'allowOvertime',
-      'attendanceStatus',
-    ])
-    .default('shiftDate'),
-  sortDir: z.enum(['asc', 'desc']).default('desc'),
-  search: z.string().max(100).optional().default(''),
-});
-
-const getShiftTemplatesSchema = z.object({
-  page: z.number().int().min(1).default(1),
-  pageSize: z.number().int().min(1).max(100).default(10),
-  sortBy: z
-    .enum(['id', 'name', 'startTime', 'graceLateMinutes', 'archivedAt'])
-    .default('id'),
-  sortDir: z.enum(['asc', 'desc']).default('asc'),
-  search: z.string().max(100).optional().default(''),
 });
 
 export async function createShiftTemplate(formData: FormData): Promise<
@@ -284,40 +248,4 @@ export async function deleteEmployeeShift(
   revalidatePath('/admin/shifts');
   revalidatePath('/admin');
   return actionOk({ success: true });
-}
-
-export async function getAssignedShifts(input: {
-  page?: number;
-  pageSize?: number;
-  sortBy?: AssignedShiftSortKey;
-  sortDir?: 'asc' | 'desc';
-  search?: string;
-}): Promise<ActionResult<AssignedShiftsResponse>> {
-  const admin = await getCurrentAdmin();
-  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
-
-  const parsed = getAssignedShiftsSchema.safeParse(input);
-  if (!parsed.success) {
-    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid query.');
-  }
-
-  return actionOk(await fetchAssignedShifts(parsed.data));
-}
-
-export async function getShiftTemplates(input: {
-  page?: number;
-  pageSize?: number;
-  sortBy?: ShiftTemplateSortKey;
-  sortDir?: 'asc' | 'desc';
-  search?: string;
-}): Promise<ActionResult<ShiftTemplatesResponse>> {
-  const admin = await getCurrentAdmin();
-  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
-
-  const parsed = getShiftTemplatesSchema.safeParse(input);
-  if (!parsed.success) {
-    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid query.');
-  }
-
-  return actionOk(await fetchShiftTemplates(parsed.data));
 }

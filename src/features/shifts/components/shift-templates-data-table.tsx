@@ -6,7 +6,8 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { getShiftTemplates, toggleArchiveShiftTemplate } from '@/features/shifts/actions/shifts';
+import { toggleArchiveShiftTemplate } from '@/features/shifts/actions/shifts';
+import { fetchApiJson } from '@/lib/api-client';
 import {
   flexRender,
   getCoreRowModel,
@@ -116,17 +117,12 @@ function ShiftTemplatesDataTableInner({
       'shift-templates',
       { page, pageSize, sortBy, sortDir, search: debouncedSearch },
     ],
-    queryFn: async () => {
-      const res = await getShiftTemplates({
-        page,
-        pageSize,
-        sortBy,
-        sortDir,
-        search: debouncedSearch,
-      });
-      if (res.error) throw new Error(res.error.message);
-      return res.data;
-    },
+    queryFn: ({ signal }) =>
+      fetchApiJson<ShiftTemplatesResponse>(
+        '/api/shifts/templates',
+        { page, pageSize, sortBy, sortDir, search: debouncedSearch },
+        signal
+      ),
     initialData: isInitialQuery ? initialData : undefined,
     placeholderData: keepPreviousData,
   });

@@ -26,7 +26,6 @@ import {
 import { verifyOfficeLocation } from '@/features/attendance/services/geo';
 import { calculateOvertime } from '@/lib/overtime';
 import { checkRateLimit } from '@/lib/rate-limit';
-import { fetchTodayRoster, type RosterResponse, type RosterSortKey } from '@/features/attendance/services/roster';
 import { getCurrentAdmin, getRequestClientIp } from '@/lib/session';
 import { getEffectiveOfficeSettings } from '@/lib/settings';
 import { localDateTimeToUtc, resolveAndRecordPunch } from '@/lib/shifts';
@@ -497,40 +496,4 @@ export async function overrideAttendanceLog(
   revalidatePath('/admin/logs');
   revalidatePath('/admin');
   return actionOk({ success: true });
-}
-
-const getTodayRosterSchema = z.object({
-  page: z.number().int().min(1).default(1),
-  pageSize: z.number().int().min(1).max(100).default(10),
-  sortBy: z
-    .enum([
-      'employeeName',
-      'employeeCode',
-      'shiftName',
-      'startTime',
-      'status',
-      'punctuality',
-      'clockInAt',
-    ])
-    .default('startTime'),
-  sortDir: z.enum(['asc', 'desc']).default('asc'),
-  search: z.string().max(100).optional().default(''),
-});
-
-export async function getTodayRoster(input: {
-  page?: number;
-  pageSize?: number;
-  sortBy?: RosterSortKey;
-  sortDir?: 'asc' | 'desc';
-  search?: string;
-}): Promise<ActionResult<RosterResponse>> {
-  const admin = await getCurrentAdmin();
-  if (!admin) return actionErr('UNAUTHORIZED', 'Admin session required.');
-
-  const parsed = getTodayRosterSchema.safeParse(input);
-  if (!parsed.success) {
-    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid query.');
-  }
-
-  return actionOk(await fetchTodayRoster(parsed.data));
 }

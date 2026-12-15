@@ -6,7 +6,8 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { deleteEmployeeShift, getAssignedShifts } from '@/features/shifts/actions/shifts';
+import { deleteEmployeeShift } from '@/features/shifts/actions/shifts';
+import { fetchApiJson } from '@/lib/api-client';
 import {
   flexRender,
   getCoreRowModel,
@@ -126,17 +127,12 @@ function AssignedShiftsDataTableInner({
       'assigned-shifts',
       { page, pageSize, sortBy, sortDir, search: debouncedSearch },
     ],
-    queryFn: async () => {
-      const res = await getAssignedShifts({
-        page,
-        pageSize,
-        sortBy,
-        sortDir,
-        search: debouncedSearch,
-      });
-      if (res.error) throw new Error(res.error.message);
-      return res.data;
-    },
+    queryFn: ({ signal }) =>
+      fetchApiJson<AssignedShiftsResponse>(
+        '/api/shifts/assigned',
+        { page, pageSize, sortBy, sortDir, search: debouncedSearch },
+        signal
+      ),
     initialData: isInitialQuery ? initialData : undefined,
     placeholderData: keepPreviousData,
   });

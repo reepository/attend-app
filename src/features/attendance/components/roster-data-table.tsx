@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { getTodayRoster } from '@/features/attendance/actions/attendance';
+import { fetchApiJson } from '@/lib/api-client';
 import {
   flexRender,
   getCoreRowModel,
@@ -69,17 +69,12 @@ function RosterDataTableInner({ initialData }: { initialData: RosterResponse }) 
 
   const { data, isFetching, isError, error, refetch } = useQuery({
     queryKey: ['today-roster', { page, pageSize, sortBy, sortDir, search: debouncedSearch }],
-    queryFn: async () => {
-      const res = await getTodayRoster({
-        page,
-        pageSize,
-        sortBy,
-        sortDir,
-        search: debouncedSearch,
-      });
-      if (res.error) throw new Error(res.error.message);
-      return res.data;
-    },
+    queryFn: ({ signal }) =>
+      fetchApiJson<RosterResponse>(
+        '/api/attendance/roster',
+        { page, pageSize, sortBy, sortDir, search: debouncedSearch },
+        signal
+      ),
     initialData: isInitialQuery ? initialData : undefined,
     placeholderData: keepPreviousData,
   });

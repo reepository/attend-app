@@ -6,11 +6,11 @@ export function proxy(request: NextRequest) {
   const hasSessionCookie = Boolean(request.cookies.get(SESSION_COOKIE_NAME)?.value);
 
   const isProtectedAdminRoute =
-    pathname.startsWith('/admin') || pathname === '/api/export.csv';
+    pathname.startsWith('/admin') || pathname.startsWith('/api/');
 
   if (isProtectedAdminRoute && !hasSessionCookie) {
-    if (pathname === '/api/export.csv') {
-      return new NextResponse('Unauthorized', { status: 401 });
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('redirectTo', pathname);
@@ -21,6 +21,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/api/export.csv'],
+  matcher: ['/admin/:path*', '/api/:path*'],
 };
 

@@ -12,11 +12,6 @@ import {
 import { actionErr, actionOk, type ActionResult } from '@/lib/action-result';
 import { generateToken } from '@/lib/auth';
 import { encryptEmbedding } from '@/lib/crypto';
-import {
-  fetchEmployeesDirectory,
-  type EmployeesDirectoryResponse,
-  type EmployeeSortKey,
-} from '@/features/employees/services/employees';
 import { getFaceModelVersion, normalizeVector } from '@/lib/face';
 import { getCurrentAdmin } from '@/lib/session';
 
@@ -59,16 +54,6 @@ const enrollFaceSchema = z.object({
     )
     .min(3, 'At least 3 face samples are required')
     .max(5, 'Maximum 5 face samples allowed'),
-});
-
-const getDirectorySchema = z.object({
-  page: z.number().int().min(1).default(1),
-  pageSize: z.number().int().min(1).max(100).default(10),
-  sortBy: z
-    .enum(['id', 'name', 'employeeCode', 'allowOffsite', 'faceSampleCount', 'isActive'])
-    .default('id'),
-  sortDir: z.enum(['asc', 'desc']).default('asc'),
-  search: z.string().max(100).optional().default(''),
 });
 
 export async function createEmployee(formData: FormData): Promise<
@@ -303,23 +288,4 @@ export async function wipeEmployeeFace(
 
   revalidatePath('/admin/employees');
   return actionOk({ success: true });
-}
-
-export async function getEmployeesDirectory(input: {
-  page?: number;
-  pageSize?: number;
-  sortBy?: EmployeeSortKey;
-  sortDir?: 'asc' | 'desc';
-  search?: string;
-}): Promise<ActionResult<EmployeesDirectoryResponse>> {
-  const admin = await getCurrentAdmin();
-  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
-
-  const parsed = getDirectorySchema.safeParse(input);
-  if (!parsed.success) {
-    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid query.');
-  }
-
-  const data = await fetchEmployeesDirectory(parsed.data);
-  return actionOk(data);
 }
