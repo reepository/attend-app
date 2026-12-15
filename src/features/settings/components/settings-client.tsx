@@ -35,6 +35,14 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -50,6 +58,18 @@ const AUDIO_MODE_LABELS: Record<EffectiveOfficeSettings['audioMode'], string> = 
   CHIMES_AND_VOICE: 'Chimes + Voice',
   CUSTOM_AUDIO_FILES: 'Custom audio',
   SILENT_VISUAL_ONLY: 'Silent',
+};
+
+const AUDIO_MODE_OPTIONS: Record<EffectiveOfficeSettings['audioMode'], string> = {
+  CHIMES_ONLY: 'Chimes Only (Web Audio)',
+  CHIMES_AND_VOICE: 'Chimes + Spoken Voice (TTS)',
+  CUSTOM_AUDIO_FILES: 'Custom Audio Files (/public/audio)',
+  SILENT_VISUAL_ONLY: 'Silent (Visual Banners Only)',
+};
+
+const EARLY_CLOCKOUT_OPTIONS: Record<EffectiveOfficeSettings['earlyClockoutPolicy'], string> = {
+  ALLOW_AND_FLAG: 'Allow & Flag for Review',
+  REQUIRE_ADMIN: 'Require Admin Override',
 };
 
 export function SettingsClient() {
@@ -379,38 +399,54 @@ export function SettingsClient() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="audioMode">Audio feedback mode</Label>
-                    <select
-                      id="audioMode"
-                      name="audioMode"
+                    <Select
+                      items={AUDIO_MODE_OPTIONS}
                       value={audioMode}
-                      onChange={(e) =>
-                        setAudioMode(e.target.value as EffectiveOfficeSettings['audioMode'])
-                      }
-                      className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                      onValueChange={(val) => {
+                        if (val) setAudioMode(val as EffectiveOfficeSettings['audioMode']);
+                      }}
                     >
-                      <option value="CHIMES_ONLY">Chimes Only (Web Audio)</option>
-                      <option value="CHIMES_AND_VOICE">Chimes + Spoken Voice (TTS)</option>
-                      <option value="CUSTOM_AUDIO_FILES">Custom Audio Files (/public/audio)</option>
-                      <option value="SILENT_VISUAL_ONLY">Silent (Visual Banners Only)</option>
-                    </select>
+                      <SelectTrigger id="audioMode" className="h-9 w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {Object.entries(AUDIO_MODE_OPTIONS).map(([val, label]) => (
+                            <SelectItem key={val} value={val}>
+                              {label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   <div className="space-y-2">
                     <Label htmlFor="earlyClockoutPolicy">Early clock-out policy</Label>
-                    <select
-                      id="earlyClockoutPolicy"
-                      name="earlyClockoutPolicy"
+                    <Select
+                      items={EARLY_CLOCKOUT_OPTIONS}
                       value={earlyClockoutPolicy}
-                      onChange={(e) =>
-                        setEarlyClockoutPolicy(
-                          e.target.value as EffectiveOfficeSettings['earlyClockoutPolicy']
-                        )
-                      }
-                      className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                      onValueChange={(val) => {
+                        if (val) {
+                          setEarlyClockoutPolicy(
+                            val as EffectiveOfficeSettings['earlyClockoutPolicy']
+                          );
+                        }
+                      }}
                     >
-                      <option value="ALLOW_AND_FLAG">Allow &amp; Flag for Review</option>
-                      <option value="REQUIRE_ADMIN">Require Admin Override</option>
-                    </select>
+                      <SelectTrigger id="earlyClockoutPolicy" className="h-9 w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {Object.entries(EARLY_CLOCKOUT_OPTIONS).map(([val, label]) => (
+                            <SelectItem key={val} value={val}>
+                              {label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
 

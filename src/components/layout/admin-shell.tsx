@@ -45,6 +45,7 @@ export function AdminShell({
   return (
     <SidebarProvider defaultOpen={defaultOpen}>
       <AppSidebar admin={admin} onLogout={onLogout} />
+
       <SidebarInset>
         <header className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
           <div className="flex items-center gap-2">
@@ -95,7 +96,10 @@ export function AdminShell({
             <MoonIcon className="block dark:hidden" />
           </Button>
         </header>
-        <div className="flex flex-1 flex-col min-w-0">{children}</div>
+
+        <div className="flex flex-col min-w-0 xl:h-[calc(100dvh-68px)] overflow-y-auto">
+          {children}
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );

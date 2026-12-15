@@ -14,6 +14,14 @@ import {
 } from '@/components/ui/card';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Form, FormField, FormLabel } from '@/components/ui/form';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 export function AssignShiftForm({
   activeShifts,
@@ -28,6 +36,7 @@ export function AssignShiftForm({
 }) {
   const qc = useQueryClient();
   const [targetMode, setTargetMode] = useState<'SELECTED' | 'ALL'>('SELECTED');
+  const [shiftId, setShiftId] = useState(activeShifts[0] ? String(activeShifts[0].id) : '');
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(todayStr);
   const [pending, setPending] = useState(false);
@@ -139,18 +148,32 @@ export function AssignShiftForm({
 
             <FormField>
               <FormLabel htmlFor="shiftId">Shift template</FormLabel>
-              <select
-                id="shiftId"
-                name="shiftId"
-                required
-                className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground scheme-light dark:scheme-dark focus:outline-none focus:ring-2 focus:ring-ring"
+              <input type="hidden" name="shiftId" value={shiftId} />
+              <Select
+                items={Object.fromEntries(
+                  activeShifts.map((shift) => [
+                    String(shift.id),
+                    `${shift.name} (${shift.startTime.slice(0, 5)} – ${shift.endTime.slice(0, 5)})`,
+                  ])
+                )}
+                value={shiftId}
+                onValueChange={(val) => {
+                  if (val) setShiftId(val);
+                }}
               >
-                {activeShifts.map((shift) => (
-                  <option key={shift.id} value={shift.id}>
-                    {shift.name} ({shift.startTime.slice(0, 5)} – {shift.endTime.slice(0, 5)})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="shiftId" className="h-9 w-full">
+                  <SelectValue placeholder="Select a shift template" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {activeShifts.map((shift) => (
+                      <SelectItem key={shift.id} value={String(shift.id)}>
+                        {shift.name} ({shift.startTime.slice(0, 5)} – {shift.endTime.slice(0, 5)})
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             </FormField>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

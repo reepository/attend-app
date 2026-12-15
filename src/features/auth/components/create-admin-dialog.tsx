@@ -18,11 +18,25 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+
+const ROLE_OPTIONS: Record<string, string> = {
+  ADMIN: 'ADMIN (Standard Operations)',
+  SUPER_ADMIN: 'SUPER_ADMIN (Full Access)',
+};
 
 export function CreateAdminDialog() {
   const qc = useQueryClient();
   const formRef = useRef<HTMLFormElement | null>(null);
   const [open, setOpen] = useState(false);
+  const [role, setRole] = useState('ADMIN');
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -30,6 +44,7 @@ export function CreateAdminDialog() {
     setOpen(nextOpen);
     if (!nextOpen) {
       setErrorMessage(null);
+      setRole('ADMIN');
       formRef.current?.reset();
     }
   };
@@ -40,6 +55,7 @@ export function CreateAdminDialog() {
     setErrorMessage(null);
 
     const fd = new FormData(e.currentTarget);
+    fd.set('role', role);
     const { data, error } = await createAdmin(fd);
     setPending(false);
 
@@ -49,6 +65,7 @@ export function CreateAdminDialog() {
     }
 
     formRef.current?.reset();
+    setRole('ADMIN');
     setOpen(false);
     await Promise.all([
       qc.invalidateQueries({ queryKey: ['admins-directory'] }),
@@ -118,15 +135,26 @@ export function CreateAdminDialog() {
 
           <div className="space-y-2">
             <Label htmlFor="admin-role">Role</Label>
-            <select
-              id="admin-role"
-              name="role"
-              defaultValue="ADMIN"
-              className="h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            <Select
+              items={ROLE_OPTIONS}
+              value={role}
+              onValueChange={(val) => {
+                if (val) setRole(val);
+              }}
             >
-              <option value="ADMIN">ADMIN (Standard Operations)</option>
-              <option value="SUPER_ADMIN">SUPER_ADMIN (Full Access)</option>
-            </select>
+              <SelectTrigger id="admin-role" className="h-9 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {Object.entries(ROLE_OPTIONS).map(([val, label]) => (
+                    <SelectItem key={val} value={val}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
         </form>
 

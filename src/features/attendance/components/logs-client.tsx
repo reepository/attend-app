@@ -70,6 +70,14 @@ import {
 } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -151,6 +159,21 @@ const VALID_SORT_IDS = Object.keys(SORT_KEY_MAP);
 const VALID_HIDEABLE_COLUMNS = Object.keys(COLUMN_LABELS).filter(
   (id) => id !== 'employeeName' && id !== 'actions'
 );
+
+const STATUS_FILTER_OPTIONS: Record<string, string> = {
+  ALL: 'All Statuses',
+  CLOCKED_IN: 'CLOCKED_IN',
+  CLOCKED_OUT: 'CLOCKED_OUT',
+  MISSING_CLOCK_OUT: 'MISSING_CLOCK_OUT',
+  EXCUSED: 'EXCUSED',
+};
+
+const OVERRIDE_STATUS_OPTIONS: Record<string, string> = {
+  CLOCKED_OUT: 'CLOCKED_OUT',
+  CLOCKED_IN: 'CLOCKED_IN',
+  MISSING_CLOCK_OUT: 'MISSING_CLOCK_OUT',
+  EXCUSED: 'EXCUSED',
+};
 
 function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; businessTz: string }) {
   const qc = useQueryClient();
@@ -687,41 +710,61 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
 
             <div className="space-y-1.5">
               <Label htmlFor="logs-employee">Employee</Label>
-              <select
-                id="logs-employee"
-                value={employeeId}
-                onChange={(e) => {
-                  setEmployeeId(e.target.value);
+              <Select
+                items={{
+                  ALL: 'All Employees',
+                  ...Object.fromEntries(
+                    listData.employees.map((emp) => [
+                      String(emp.id),
+                      `${emp.name} (${emp.employeeCode})`,
+                    ])
+                  ),
+                }}
+                value={employeeId || 'ALL'}
+                onValueChange={(val) => {
+                  setEmployeeId(!val || val === 'ALL' ? '' : val);
                   setPage(1);
                 }}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground scheme-light dark:scheme-dark focus:outline-none focus:ring-2 focus:ring-ring"
               >
-                <option value="">All Employees</option>
-                {listData.employees.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.name} ({emp.employeeCode})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger id="logs-employee" className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="ALL">All Employees</SelectItem>
+                    {listData.employees.map((emp) => (
+                      <SelectItem key={emp.id} value={String(emp.id)}>
+                        {emp.name} ({emp.employeeCode})
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="logs-status">Status</Label>
-              <select
-                id="logs-status"
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
+              <Select
+                items={STATUS_FILTER_OPTIONS}
+                value={statusFilter || 'ALL'}
+                onValueChange={(val) => {
+                  setStatusFilter(!val || val === 'ALL' ? '' : val);
                   setPage(1);
                 }}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground scheme-light dark:scheme-dark focus:outline-none focus:ring-2 focus:ring-ring"
               >
-                <option value="">All Statuses</option>
-                <option value="CLOCKED_IN">CLOCKED_IN</option>
-                <option value="CLOCKED_OUT">CLOCKED_OUT</option>
-                <option value="MISSING_CLOCK_OUT">MISSING_CLOCK_OUT</option>
-                <option value="EXCUSED">EXCUSED</option>
-              </select>
+                <SelectTrigger id="logs-status" className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {Object.entries(STATUS_FILTER_OPTIONS).map(([val, label]) => (
+                      <SelectItem key={val} value={val}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -864,17 +907,26 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
           <form id="overrideLogForm" onSubmit={handleOverrideSubmit} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="overrideStatus">Status</Label>
-              <select
-                id="overrideStatus"
+              <Select
+                items={OVERRIDE_STATUS_OPTIONS}
                 value={overrideStatus}
-                onChange={(e) => setOverrideStatus(e.target.value)}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                onValueChange={(val) => {
+                  if (val) setOverrideStatus(val);
+                }}
               >
-                <option value="CLOCKED_OUT">CLOCKED_OUT</option>
-                <option value="CLOCKED_IN">CLOCKED_IN</option>
-                <option value="MISSING_CLOCK_OUT">MISSING_CLOCK_OUT</option>
-                <option value="EXCUSED">EXCUSED</option>
-              </select>
+                <SelectTrigger id="overrideStatus" className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {Object.entries(OVERRIDE_STATUS_OPTIONS).map(([val, label]) => (
+                      <SelectItem key={val} value={val}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
