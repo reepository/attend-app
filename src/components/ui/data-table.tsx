@@ -189,6 +189,7 @@ export function DataTableToolbar({
             value={searchValue}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder={searchPlaceholder}
+            className="text-sm md:text-sm placeholder:text-sm"
           />
           {searchValue && (
             <InputGroupAddon align="inline-end">
