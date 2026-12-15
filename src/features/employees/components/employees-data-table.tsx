@@ -456,7 +456,7 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
               {headerGroup.headers.map((header) => (
                 <DataTable.Head
                   key={header.id}
-                  className={header.id === 'actions' ? 'max-w-28 justify-end' : undefined}
+                  className={header.id === 'actions' ? 'w-24 text-right' : undefined}
                   sortable={header.column.getCanSort()}
                   sortDirection={header.column.getIsSorted()}
                   onSort={header.column.getToggleSortingHandler()}
@@ -477,7 +477,7 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
                 {table.getVisibleLeafColumns().map((col) => (
                   <DataTable.Data
                     key={`${rowIdx}-${col.id}`}
-                    className={col.id === 'actions' ? 'max-w-28 justify-end' : undefined}
+                    className={col.id === 'actions' ? 'w-24 text-right' : undefined}
                   >
                     <Skeleton className="h-4 w-full max-w-36" />
                   </DataTable.Data>
@@ -513,7 +513,7 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
                 {row.getVisibleCells().map((cell) => (
                   <DataTable.Data
                     key={cell.id}
-                    className={cell.column.id === 'actions' ? 'max-w-28 justify-end' : undefined}
+                    className={cell.column.id === 'actions' ? 'w-24 text-right' : undefined}
                   >
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </DataTable.Data>

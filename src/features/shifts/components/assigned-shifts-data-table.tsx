@@ -413,7 +413,7 @@ function AssignedShiftsDataTableInner({
                 <DataTable.Head
                   key={header.id}
                   className={
-                    header.id === 'actions' ? 'max-w-28 justify-end' : undefined
+                    header.id === 'actions' ? 'w-24 text-right' : undefined
                   }
                   sortable={header.column.getCanSort()}
                   sortDirection={header.column.getIsSorted()}
@@ -439,7 +439,7 @@ function AssignedShiftsDataTableInner({
                   <DataTable.Data
                     key={`${rowIdx}-${col.id}`}
                     className={
-                      col.id === 'actions' ? 'max-w-28 justify-end' : undefined
+                      col.id === 'actions' ? 'w-24 text-right' : undefined
                     }
                   >
                     <Skeleton className="h-4 w-full max-w-36" />
@@ -490,7 +490,7 @@ function AssignedShiftsDataTableInner({
                     key={cell.id}
                     className={
                       cell.column.id === 'actions'
-                        ? 'max-w-28 justify-end'
+                        ? 'w-24 text-right'
                         : undefined
                     }
                   >

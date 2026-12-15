@@ -80,21 +80,20 @@ export interface DataTablePaginationProps {
 
 function DataTableRoot({ className, children, ...props }: DataTableProps) {
   return (
-    <table
-      className={cn(
-        'w-full rounded-lg border-separate border-spacing-0 border border-border flex flex-col overflow-hidden',
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </table>
+    <div className="w-full overflow-x-auto rounded-lg border border-border">
+      <table
+        className={cn('w-full border-collapse text-sm', className)}
+        {...props}
+      >
+        {children}
+      </table>
+    </div>
   );
 }
 
 export function DataTableHeader({ className, children, ...props }: DataTableHeaderProps) {
   return (
-    <thead className={cn('flex w-full border-b border-border bg-muted/60', className)} {...props}>
+    <thead className={cn('border-b border-border bg-muted/60', className)} {...props}>
       {children}
     </thead>
   );
@@ -114,19 +113,17 @@ export function DataTableHead({
   return (
     <th
       className={cn(
-        'relative group flex-1 line-clamp-1 flex items-center gap-1.5 truncate text-sm font-normal text-left text-muted-foreground p-2 px-4 border-r border-border last:border-r-0',
+        'relative group whitespace-nowrap text-sm font-normal text-left text-muted-foreground p-2 px-4 border-r border-border last:border-r-0',
         sortable &&
-          'cursor-pointer select-none hover:bg-muted/80 hover:text-foreground transition-colors',
+          'cursor-pointer select-none pr-9 hover:bg-muted/80 hover:text-foreground transition-colors',
         className
       )}
       onClick={sortable ? onSort : undefined}
       {...props}
     >
-      <div className="flex items-center gap-1.5 w-full min-w-0">
-        <div className="flex items-center gap-1.5 min-w-0 truncate">{children}</div>
-      </div>
+      <div className="flex items-center gap-1.5 min-w-0">{children}</div>
       {sortable && (
-        <span className="pointer-events-none absolute top-0 right-0 bottom-0 aspect-square flex items-center justify-center bg-linear-to-r from-transparent via-muted/60 to-muted/60 group-hover:via-muted/80 group-hover:to-muted/80 transition-colors">
+        <span className="pointer-events-none absolute top-0 right-2 bottom-0 flex items-center justify-center">
           <SortIcon
             className={cn(
               'size-3.5 shrink-0',
@@ -143,7 +140,7 @@ export function DataTableHead({
 
 export function DataTableBody({ className, children, ...props }: DataTableBodyProps) {
   return (
-    <tbody className={cn('', className)} {...props}>
+    <tbody className={cn('divide-y divide-border', className)} {...props}>
       {children}
     </tbody>
   );
@@ -151,7 +148,7 @@ export function DataTableBody({ className, children, ...props }: DataTableBodyPr
 
 export function DataTableRow({ className, children, ...props }: DataTableRowProps) {
   return (
-    <tr className={cn('flex w-full border-b border-border last:border-b-0', className)} {...props}>
+    <tr className={cn('transition-colors hover:bg-muted/30', className)} {...props}>
       {children}
     </tr>
   );
@@ -161,7 +158,7 @@ export function DataTableData({ className, children, ...props }: DataTableDataPr
   return (
     <td
       className={cn(
-        'flex-1 text-sm font-normal text-left flex items-center text-foreground p-2 px-4 border-r border-border last:border-r-0 hover:bg-muted/50',
+        'text-sm font-normal text-left align-middle text-foreground p-2.5 px-4 border-r border-border last:border-r-0',
         className
       )}
       {...props}
