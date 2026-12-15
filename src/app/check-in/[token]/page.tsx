@@ -4,7 +4,11 @@ import { AttendanceScanner } from '@/features/attendance';
 import { db } from '@/db';
 import { employeeTable } from '@/db/schema';
 import { getEffectiveOfficeSettings } from '@/lib/settings';
-import { getBusinessTimezone, getEmployeeCurrentStatus } from '@/lib/shifts';
+import {
+  getBusinessTimezone,
+  getEmployeeCurrentStatus,
+  resolveAllowOffsite,
+} from '@/lib/shifts';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,7 +77,10 @@ export default async function PersonalCheckInPage({
           officeLat={settings.latitude}
           officeLng={settings.longitude}
           officeRadiusMeters={settings.radiusMeters}
-          allowOffsite={employee.allowOffsite}
+          allowOffsite={resolveAllowOffsite(
+            employee.allowOffsite,
+            currentStatus?.locationOverride
+          )}
           audioMode={settings.audioMode}
           audioVolume={settings.audioVolume}
           initialStatus={

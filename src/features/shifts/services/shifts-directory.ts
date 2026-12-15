@@ -6,6 +6,7 @@ import {
   employeeTable,
   shiftsTable,
 } from '@/db/schema';
+import { resolveAllowOffsite, type ShiftLocationOverride } from '@/lib/shifts';
 
 export type AssignedShiftSortKey =
   | 'shiftDate'
@@ -26,6 +27,8 @@ export interface AssignedShiftRow {
   crossesMidnight: boolean;
   allowOvertime: boolean;
   maxOvertimeMinutes: number;
+  locationOverride: ShiftLocationOverride | null;
+  effectiveAllowOffsite: boolean;
   attendanceStatus: string;
 }
 
@@ -106,6 +109,8 @@ export const fetchAssignedShifts = async (params: {
       shiftDate: employeeShiftsTable.shiftDate,
       allowOvertime: employeeShiftsTable.allowOvertime,
       maxOvertimeMinutes: employeeShiftsTable.maxOvertimeMinutes,
+      locationOverride: employeeShiftsTable.locationOverride,
+      employeeAllowOffsite: employeeTable.allowOffsite,
       employeeName: employeeTable.name,
       employeeCode: employeeTable.employeeCode,
       shiftName: shiftsTable.name,
@@ -139,6 +144,8 @@ export const fetchAssignedShifts = async (params: {
       crossesMidnight: r.crossesMidnight,
       allowOvertime: Boolean(r.allowOvertime),
       maxOvertimeMinutes: r.maxOvertimeMinutes ?? 180,
+      locationOverride: r.locationOverride,
+      effectiveAllowOffsite: resolveAllowOffsite(r.employeeAllowOffsite, r.locationOverride),
       attendanceStatus: r.attendanceStatus ?? 'NOT_STARTED',
     })),
     totalCount,

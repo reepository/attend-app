@@ -50,6 +50,10 @@ export const earlyClockoutPolicyEnum = pgEnum('early_clockout_policy', [
   'ALLOW_AND_FLAG',
   'REQUIRE_ADMIN',
 ]);
+export const shiftLocationOverrideEnum = pgEnum('shift_location_override', [
+  'OFFICE',
+  'REMOTE',
+]);
 
 export const adminTable = pgTable('admins', {
   id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
@@ -140,6 +144,7 @@ export const employeeShiftsTable = pgTable(
     endAtUTC: timestamp('end_at_utc').notNull(),
     allowOvertime: boolean('allow_overtime').default(false),
     maxOvertimeMinutes: integer('max_overtime_minutes').default(180),
+    locationOverride: shiftLocationOverrideEnum('location_override'),
   },
   (table) => [
     unique('employee_shifts_emp_shift_date_unique').on(

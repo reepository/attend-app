@@ -125,7 +125,12 @@ export function CreateEmployeeForm() {
               onCheckedChange={(checked) => setAllowOffsite(checked === true)}
               className="mt-0.5"
             />
-            <span>Allow offsite check-in (exempt from office geofence)</span>
+            <span className="flex flex-col gap-0.5">
+              <span>Default to offsite / remote check-in</span>
+              <span className="text-xs text-muted-foreground">
+                Exempt from office geofence by default. Can be overridden per shift.
+              </span>
+            </span>
           </label>
         </form>
 

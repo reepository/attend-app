@@ -37,6 +37,7 @@ export function AssignShiftForm({
   const qc = useQueryClient();
   const [targetMode, setTargetMode] = useState<'SELECTED' | 'ALL'>('SELECTED');
   const [shiftId, setShiftId] = useState(activeShifts[0] ? String(activeShifts[0].id) : '');
+  const [locationOverride, setLocationOverride] = useState<'DEFAULT' | 'OFFICE' | 'REMOTE'>('DEFAULT');
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(todayStr);
   const [pending, setPending] = useState(false);
@@ -202,6 +203,35 @@ export function AssignShiftForm({
                 />
               </FormField>
             </div>
+
+            <FormField>
+              <FormLabel htmlFor="locationOverride">Location policy</FormLabel>
+              <input type="hidden" name="locationOverride" value={locationOverride} />
+              <Select
+                items={{
+                  DEFAULT: 'Follow employee default',
+                  OFFICE: 'Office required (geofence)',
+                  REMOTE: 'WFH / Offsite allowed',
+                }}
+                value={locationOverride}
+                onValueChange={(val) => {
+                  if (val === 'DEFAULT' || val === 'OFFICE' || val === 'REMOTE') {
+                    setLocationOverride(val);
+                  }
+                }}
+              >
+                <SelectTrigger id="locationOverride" className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="DEFAULT">Follow employee default</SelectItem>
+                    <SelectItem value="OFFICE">Office required (geofence)</SelectItem>
+                    <SelectItem value="REMOTE">WFH / Offsite allowed</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </FormField>
 
             <FormField>
               <label className="flex items-center gap-2.5 text-sm text-foreground cursor-pointer pt-1">

@@ -339,6 +339,21 @@ export const resolveAndRecordPunch = async (
   };
 };
 
+export type ShiftLocationOverride = 'OFFICE' | 'REMOTE';
+
+/**
+ * Resolves whether offsite check-in is allowed for a shift.
+ * A per-shift override takes precedence over the employee's default setting.
+ */
+export function resolveAllowOffsite(
+  employeeDefaultAllowOffsite: boolean,
+  shiftLocationOverride?: ShiftLocationOverride | null
+): boolean {
+  if (shiftLocationOverride === 'REMOTE') return true;
+  if (shiftLocationOverride === 'OFFICE') return false;
+  return employeeDefaultAllowOffsite;
+}
+
 export interface EmployeeCurrentStatus {
   state: 'CLOCKED_IN' | 'CLOCKED_OUT' | 'NOT_CLOCKED_IN' | 'NO_ACTIVE_SHIFT';
   shiftName?: string;
@@ -346,6 +361,7 @@ export interface EmployeeCurrentStatus {
   clockOutAt?: Date | null;
   startAtUTC?: Date;
   endAtUTC?: Date;
+  locationOverride?: ShiftLocationOverride | null;
 }
 
 /**
@@ -363,6 +379,7 @@ export const getEmployeeCurrentStatus = async (
     .select({
       log: attendanceLogsTable,
       shiftName: shiftsTable.name,
+      locationOverride: employeeShiftsTable.locationOverride,
     })
     .from(attendanceLogsTable)
     .innerJoin(
@@ -389,6 +406,7 @@ export const getEmployeeCurrentStatus = async (
         clockInAt: row.log.clockInAt,
         startAtUTC: row.log.scheduledStartUTC,
         endAtUTC: row.log.scheduledEndUTC,
+        locationOverride: row.locationOverride,
       };
     }
   }
@@ -423,6 +441,7 @@ export const getEmployeeCurrentStatus = async (
         shiftName: row.shift.name,
         startAtUTC: row.assignment.startAtUTC,
         endAtUTC: row.assignment.endAtUTC,
+        locationOverride: row.assignment.locationOverride,
       };
     }
   }
@@ -433,6 +452,7 @@ export const getEmployeeCurrentStatus = async (
     .select({
       log: attendanceLogsTable,
       shiftName: shiftsTable.name,
+      locationOverride: employeeShiftsTable.locationOverride,
     })
     .from(employeeShiftsTable)
     .innerJoin(shiftsTable, eq(employeeShiftsTable.shiftId, shiftsTable.id))
@@ -456,6 +476,7 @@ export const getEmployeeCurrentStatus = async (
       shiftName: latest.shiftName,
       clockInAt: latest.log.clockInAt,
       clockOutAt: latest.log.clockOutAt,
+      locationOverride: latest.locationOverride,
     };
   }
 

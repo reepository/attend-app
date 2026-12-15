@@ -97,9 +97,7 @@ export function AdminShell({
           </Button>
         </header>
 
-        <div className="flex flex-col min-w-0 xl:h-[calc(100dvh-68px)] overflow-y-auto">
-          {children}
-        </div>
+        <div className="flex flex-col min-w-0">{children}</div>
       </SidebarInset>
     </SidebarProvider>
   );

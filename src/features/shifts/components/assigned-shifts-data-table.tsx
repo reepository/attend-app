@@ -7,7 +7,10 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { deleteEmployeeShift } from '@/features/shifts/actions/shifts';
+import {
+  deleteEmployeeShift,
+  updateEmployeeShiftLocation,
+} from '@/features/shifts/actions/shifts';
 import { fetchApiJson } from '@/lib/api-client';
 import { formatFullDate, formatShortDate } from '@/lib/date';
 import {
@@ -25,9 +28,12 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Home,
   Hourglass,
   IdCard,
+  MapPin,
   MoreHorizontal,
+  RotateCcw,
   Settings2,
   Timer,
   Trash2,
@@ -48,6 +54,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -66,6 +73,7 @@ const COLUMN_LABELS: Record<string, string> = {
   employeeCode: 'Employee ID',
   shiftName: 'Shift',
   shiftHour: 'Shift hour',
+  locationPolicy: 'Location',
   allowOvertime: 'Overtime',
   attendanceStatus: 'Attendance',
   actions: 'Actions',
@@ -156,6 +164,33 @@ function AssignedShiftsDataTableInner({
       totalCount: 0,
       totalPages: 1,
     };
+
+  const handleUpdateLocation = async (
+    item: AssignedShiftRow,
+    override: 'OFFICE' | 'REMOTE' | null
+  ) => {
+    setBusyId(item.id);
+    setActionBanner(null);
+    const res = await updateEmployeeShiftLocation(item.id, override);
+    setBusyId(null);
+    if (res.error) {
+      setActionBanner({ text: res.error.message, isError: true });
+      return;
+    }
+    const label =
+      override === 'REMOTE'
+        ? 'WFH / Offsite allowed'
+        : override === 'OFFICE'
+          ? 'Office required'
+          : 'Employee default';
+    setActionBanner({
+      text: `Set ${item.employeeName}'s shift on ${formatFullDate(item.shiftDate)} to ${label}.`,
+    });
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['assigned-shifts'] }),
+      qc.invalidateQueries({ queryKey: ['today-roster'] }),
+    ]);
+  };
 
   const handleDeleteAssignment = async (item: AssignedShiftRow) => {
     setBusyId(item.id);
@@ -257,6 +292,29 @@ function AssignedShiftsDataTableInner({
         ),
       },
       {
+        id: 'locationPolicy',
+        enableSorting: false,
+        header: () => (
+          <>
+            <MapPin className="size-4 shrink-0" />
+            <span>Location</span>
+          </>
+        ),
+        cell: ({ row }) => {
+          const { effectiveAllowOffsite, locationOverride } = row.original;
+          const isOverride = locationOverride !== null;
+          return effectiveAllowOffsite ? (
+            <Badge variant="secondary">
+              {isOverride ? 'WFH (Override)' : 'WFH / Offsite'}
+            </Badge>
+          ) : (
+            <Badge variant="outline">
+              {isOverride ? 'Office (Override)' : 'Office'}
+            </Badge>
+          );
+        },
+      },
+      {
         id: 'allowOvertime',
         accessorKey: 'allowOvertime',
         header: () => (
@@ -331,7 +389,47 @@ function AssignedShiftsDataTableInner({
                   <MoreHorizontal className="size-4" />
                 </DropdownMenuTrigger>
 
-                <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuItem
+                    disabled={isBusy}
+                    onClick={() => void handleUpdateLocation(item, 'REMOTE')}
+                    className="justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Home className="size-4 text-muted-foreground" />
+                      <span>Allow WFH / offsite</span>
+                    </span>
+                    {item.locationOverride === 'REMOTE' && (
+                      <Check className="size-4 text-emerald-600" />
+                    )}
+                  </DropdownMenuItem>
+
+                  <DropdownMenuItem
+                    disabled={isBusy}
+                    onClick={() => void handleUpdateLocation(item, 'OFFICE')}
+                    className="justify-between"
+                  >
+                    <span className="flex items-center gap-2">
+                      <MapPin className="size-4 text-muted-foreground" />
+                      <span>Require office</span>
+                    </span>
+                    {item.locationOverride === 'OFFICE' && (
+                      <Check className="size-4 text-emerald-600" />
+                    )}
+                  </DropdownMenuItem>
+
+                  {item.locationOverride !== null && (
+                    <DropdownMenuItem
+                      disabled={isBusy}
+                      onClick={() => void handleUpdateLocation(item, null)}
+                    >
+                      <RotateCcw className="size-4 text-muted-foreground" />
+                      <span>Use employee default</span>
+                    </DropdownMenuItem>
+                  )}
+
+                  <DropdownMenuSeparator />
+
                   <DropdownMenuItem
                     disabled={isBusy}
                     variant="destructive"

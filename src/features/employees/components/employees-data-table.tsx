@@ -71,7 +71,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 const COLUMN_LABELS: Record<string, string> = {
   name: 'Employee',
   employeeCode: 'Employee ID',
-  allowOffsite: 'Location policy',
+  allowOffsite: 'Default location',
   faceSampleCount: 'Face data',
   isActive: 'Status',
   actions: 'Actions',
@@ -311,15 +311,15 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
         header: () => (
           <>
             <MapPin className="size-4 shrink-0" />
-            <span>Location policy</span>
+            <span>Default location</span>
           </>
         ),
         cell: ({ row }) => {
           const emp = row.original;
           return emp.allowOffsite ? (
-            <Badge variant="secondary">Offsite allowed</Badge>
+            <Badge variant="secondary">Remote / Offsite</Badge>
           ) : (
-            <Badge variant="outline">Office geofence</Badge>
+            <Badge variant="outline">Office</Badge>
           );
         },
       },
@@ -407,7 +407,7 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
                   >
                     <span className="flex items-center gap-2">
                       <MapPin className="size-4 text-muted-foreground" />
-                      <span>Allow offsite</span>
+                      <span>Default to offsite</span>
                     </span>
                     {emp.allowOffsite && <Check className="size-4 text-emerald-600" />}
                   </DropdownMenuItem>
@@ -640,7 +640,7 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
           <DialogHeader>
             <DialogTitle>Edit employee</DialogTitle>
             <DialogDescription>
-              Update employee code, full name, or offsite check-in policy.
+              Update employee code, full name, or default work location (can be overridden per shift).
             </DialogDescription>
           </DialogHeader>
 
@@ -689,7 +689,12 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
                 onCheckedChange={(checked) => setEditAllowOffsite(checked === true)}
                 className="mt-0.5"
               />
-              <span>Allow offsite check-in (exempt from office geofence)</span>
+              <span className="flex flex-col gap-0.5">
+                <span>Default to offsite / remote check-in</span>
+                <span className="text-xs text-muted-foreground">
+                  Exempt from office geofence by default. Can be overridden per shift.
+                </span>
+              </span>
             </label>
           </form>
 

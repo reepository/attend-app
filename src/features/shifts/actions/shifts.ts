@@ -49,6 +49,7 @@ const assignBulkSchema = z.object({
     .nullish()
     .transform((val) => val === 'true' || val === 'on'),
   maxOvertimeMinutes: z.coerce.number().int().min(0).max(720).default(180),
+  locationOverride: z.enum(['DEFAULT', 'OFFICE', 'REMOTE']).default('DEFAULT'),
 });
 
 export async function createShiftTemplate(formData: FormData): Promise<
@@ -221,6 +222,7 @@ export async function assignEmployeeShiftsBulk(formData: FormData): Promise<
     endDate: typeof rawEndDate === 'string' && rawEndDate.trim() ? rawEndDate : undefined,
     allowOvertime: formData.get('allowOvertime') ?? undefined,
     maxOvertimeMinutes: formData.get('maxOvertimeMinutes') ?? 180,
+    locationOverride: formData.get('locationOverride') ?? 'DEFAULT',
   });
 
   if (!parsed.success) {
@@ -305,6 +307,7 @@ export async function assignEmployeeShiftsBulk(formData: FormData): Promise<
       endAtUTC,
       allowOvertime: input.allowOvertime,
       maxOvertimeMinutes: input.maxOvertimeMinutes,
+      locationOverride: input.locationOverride === 'DEFAULT' ? null : input.locationOverride,
     }));
   });
 
@@ -330,6 +333,32 @@ export async function assignEmployeeShiftsBulk(formData: FormData): Promise<
     createdCount: inserted.length,
     skippedCount: rowsToInsert.length - inserted.length,
   });
+}
+
+export async function updateEmployeeShiftLocation(
+  employeeShiftId: number,
+  locationOverride: 'OFFICE' | 'REMOTE' | null
+): Promise<ActionResult<{ success: true }>> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
+
+  const parsedId = z.number().int().positive().safeParse(employeeShiftId);
+  if (!parsedId.success) return actionErr('BAD_REQUEST', 'Invalid shift ID.');
+
+  const parsedOverride = z.enum(['OFFICE', 'REMOTE']).nullable().safeParse(locationOverride);
+  if (!parsedOverride.success) return actionErr('BAD_REQUEST', 'Invalid location policy.');
+
+  const [updated] = await db
+    .update(employeeShiftsTable)
+    .set({ locationOverride: parsedOverride.data })
+    .where(eq(employeeShiftsTable.id, parsedId.data))
+    .returning({ id: employeeShiftsTable.id });
+
+  if (!updated) return actionErr('NOT_FOUND', 'Scheduled shift not found.');
+
+  revalidatePath('/admin/shifts');
+  revalidatePath('/admin');
+  return actionOk({ success: true });
 }
 
 export async function deleteEmployeeShift(

@@ -28,7 +28,12 @@ import { calculateOvertime } from '@/lib/overtime';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { getCurrentAdmin, getRequestClientIp } from '@/lib/session';
 import { getEffectiveOfficeSettings } from '@/lib/settings';
-import { localDateTimeToUtc, resolveAndRecordPunch } from '@/lib/shifts';
+import {
+  getEmployeeCurrentStatus,
+  localDateTimeToUtc,
+  resolveAllowOffsite,
+  resolveAndRecordPunch,
+} from '@/lib/shifts';
 
 const PUNCH_WINDOW_MS = 60 * 1000;
 
@@ -110,12 +115,18 @@ export async function submitAttendancePunch(
       return actionErr('UNAUTHORIZED', 'Invalid or deactivated personal check-in link.');
     }
 
+    const currentStatus = await getEmployeeCurrentStatus(employee.id);
+    const effectiveAllowOffsite = resolveAllowOffsite(
+      employee.allowOffsite,
+      currentStatus.locationOverride
+    );
+
     const geo = verifyOfficeLocation({
       latitude: data.latitude,
       longitude: data.longitude,
       accuracyMeters: data.accuracyMeters,
       clientIp,
-      allowOffsite: employee.allowOffsite,
+      allowOffsite: effectiveAllowOffsite,
       settings,
     });
 
