@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { SyntheticEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { loginAdmin } from '@/features/auth/actions/auth';
 import { Alert } from '@/components/ui/alert';
@@ -67,7 +67,7 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
     return !err;
   };
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: SyntheticEvent) => {
     e.preventDefault();
     setServerError('');
 
@@ -92,19 +92,19 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
   };
 
   return (
-    <Card className="w-full border-none p-0! bg-background! gap-8!">
-      <CardHeader className="gap-4 p-0!">
+    <Card className="p-0! ring-0! overflow-visible">
+      <CardHeader className="px-0!">
         <CardTitle className="text-3xl">Login</CardTitle>
         <CardDescription>Login to your account to use the app</CardDescription>
       </CardHeader>
 
-      {serverError && (
-        <Alert variant="error">
-          <p>{serverError}</p>
-        </Alert>
-      )}
+      <CardContent className="px-0">
+        {serverError && (
+          <Alert variant="destructive" className="mb-4">
+            <p>{serverError}</p>
+          </Alert>
+        )}
 
-      <CardContent className="p-0!">
         <Form id="loginForm" onSubmit={handleSubmit} noValidate>
           <FormField data-error={emailError ? 'true' : undefined}>
             <FormLabel htmlFor="email">Email address</FormLabel>
@@ -150,7 +150,7 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
         </Form>
       </CardContent>
 
-      <CardFooter className="flex flex-col gap-2 p-0!">
+      <CardFooter className="px-0 pb-0 bg-transparent border-none!">
         <Button type="submit" form="loginForm" disabled={pending} className="w-full">
           {pending ? 'Logging in...' : 'Login'}
         </Button>
@@ -158,4 +158,3 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
     </Card>
   );
 }
-

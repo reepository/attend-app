@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { AdminShell } from '@/components/layout/admin-shell';
-import { LogoutButton } from '@/features/auth';
+import { logoutAdmin } from '@/features/auth';
 import { getCurrentAdmin } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +18,8 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     redirect('/login');
   }
 
-  const initialCollapsed = cookieStore.get('sidebar-state')?.value === 'closed';
+  const sidebarCookie = cookieStore.get('sidebar_state')?.value;
+  const defaultOpen = sidebarCookie ? sidebarCookie === 'true' : true;
 
   return (
     <AdminShell
@@ -28,11 +29,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         email: admin.email,
         role: admin.role,
       }}
-      initialCollapsed={initialCollapsed}
-      logoutSlot={<LogoutButton />}
+      defaultOpen={defaultOpen}
+      onLogout={logoutAdmin}
     >
       {children}
     </AdminShell>
   );
 }
-

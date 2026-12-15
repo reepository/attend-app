@@ -22,6 +22,7 @@ import {
   FormInput,
   FormLabel,
 } from '@/components/ui/form';
+import { Alert } from '@/components/ui/alert';
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -116,22 +117,19 @@ export function SetupAccountForm() {
   };
 
   return (
-    <Card className="w-full border-none p-0! bg-background!">
-      <CardHeader className="gap-4">
+    <Card className="p-0! ring-0! overflow-visible">
+      <CardHeader className="px-0!">
         <CardTitle className="text-3xl">Create super admin</CardTitle>
         <CardDescription>You need Super Admin account to use the app</CardDescription>
       </CardHeader>
 
-      {serverError && (
-        <div className="p-4 rounded-lg bg-destructive/30 border border-destructive/40 text-sm text-destructive flex gap-3">
-          <AlertTriangle className="size-4 stroke-[2.5] shrink-0 mt-0.5" />
-          <div>
+      <CardContent className="px-0">
+        {serverError && (
+          <Alert variant="destructive" className="mb-4">
             <p>{serverError}</p>
-          </div>
-        </div>
-      )}
+          </Alert>
+        )}
 
-      <CardContent>
         <Form id="setupForm" onSubmit={handleSubmit} noValidate>
           <FormField data-error={nameError ? 'true' : undefined}>
             <FormLabel htmlFor="name">Full name</FormLabel>
@@ -150,7 +148,9 @@ export function SetupAccountForm() {
               onBlur={(e) => validateName(e.target.value)}
             />
             <FormFieldError>{nameError}</FormFieldError>
-            <FormFieldDescription>Make sure to enter your full government name</FormFieldDescription>
+            <FormFieldDescription>
+              Make sure to enter your full government name
+            </FormFieldDescription>
           </FormField>
 
           <FormField data-error={emailError ? 'true' : undefined}>
@@ -169,7 +169,9 @@ export function SetupAccountForm() {
               onBlur={(e) => validateEmail(e.target.value)}
             />
             <FormFieldError>{emailError}</FormFieldError>
-            <FormFieldDescription>This will be used as your primary email address</FormFieldDescription>
+            <FormFieldDescription>
+              This will be used as your primary email address
+            </FormFieldDescription>
           </FormField>
 
           <FormField data-error={passwordError ? 'true' : undefined}>
@@ -198,7 +200,7 @@ export function SetupAccountForm() {
         </Form>
       </CardContent>
 
-      <CardFooter className="flex flex-col gap-2">
+      <CardFooter className="flex flex-col gap-2 px-0 pb-0 bg-transparent border-none!">
         <Button type="submit" form="setupForm" disabled={pending} className="w-full">
           {pending ? 'Setting up...' : 'Complete setup'}
           <User className="size-4 stroke-3" />
@@ -211,4 +213,3 @@ export function SetupAccountForm() {
     </Card>
   );
 }
-
