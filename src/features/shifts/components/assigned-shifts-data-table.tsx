@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-query';
 import { deleteEmployeeShift } from '@/features/shifts/actions/shifts';
 import { fetchApiJson } from '@/lib/api-client';
+import { formatFullDate, formatShortDate } from '@/lib/date';
 import {
   flexRender,
   getCoreRowModel,
@@ -41,6 +42,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Banner, BannerDescription, BannerTitle } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
 import {
   DropdownMenu,
@@ -112,6 +114,7 @@ function AssignedShiftsDataTableInner({
     validHideableColumnIds: VALID_HIDEABLE_COLUMNS,
   });
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<AssignedShiftRow | null>(null);
   const [actionBanner, setActionBanner] = useState<{
     text: string;
     isError?: boolean;
@@ -164,7 +167,7 @@ function AssignedShiftsDataTableInner({
       return;
     }
     setActionBanner({
-      text: `Removed ${item.shiftName} on ${item.shiftDate} for ${item.employeeName}.`,
+      text: `Removed ${item.shiftName} on ${formatFullDate(item.shiftDate)} for ${item.employeeName}.`,
     });
     await Promise.all([
       qc.invalidateQueries({ queryKey: ['assigned-shifts'] }),
@@ -187,7 +190,9 @@ function AssignedShiftsDataTableInner({
           </>
         ),
         cell: ({ row }) => (
-          <span className="text-sm text-foreground">{row.original.shiftDate}</span>
+          <span className="text-sm text-foreground tabular-nums">
+            {formatShortDate(row.original.shiftDate)}
+          </span>
         ),
       },
       {
@@ -330,7 +335,7 @@ function AssignedShiftsDataTableInner({
                   <DropdownMenuItem
                     disabled={isBusy}
                     variant="destructive"
-                    onClick={() => handleDeleteAssignment(item)}
+                    onClick={() => setPendingDelete(item)}
                   >
                     <Trash2 className="size-4" />
                     <span>Remove shift</span>
@@ -513,6 +518,28 @@ function AssignedShiftsDataTableInner({
         isFetching={isFetching}
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
+      />
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        title="Remove scheduled shift?"
+        description={
+          pendingDelete
+            ? `This permanently deletes ${pendingDelete.employeeName}'s ${pendingDelete.shiftName} assignment on ${formatFullDate(pendingDelete.shiftDate)} and any linked attendance record.`
+            : ''
+        }
+        confirmLabel="Remove shift"
+        variant="destructive"
+        pending={busyId !== null}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          const target = pendingDelete;
+          setPendingDelete(null);
+          await handleDeleteAssignment(target);
+        }}
       />
     </div>
   );

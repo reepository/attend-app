@@ -36,6 +36,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Banner, BannerDescription, BannerTitle } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
 import {
   DropdownMenu,
@@ -98,6 +99,7 @@ function ShiftTemplatesDataTableInner({
     validHideableColumnIds: VALID_HIDEABLE_COLUMNS,
   });
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [pendingArchive, setPendingArchive] = useState<ShiftTemplateRow | null>(null);
   const [actionBanner, setActionBanner] = useState<{
     text: string;
     isError?: boolean;
@@ -256,7 +258,17 @@ function ShiftTemplatesDataTableInner({
                 </DropdownMenuTrigger>
 
                 <DropdownMenuContent align="end" className="w-40">
-                  <DropdownMenuItem disabled={isBusy} onClick={() => handleToggleArchive(shift)}>
+                  <DropdownMenuItem
+                    disabled={isBusy}
+                    variant={!shift.isArchived ? 'destructive' : 'default'}
+                    onClick={() => {
+                      if (!shift.isArchived) {
+                        setPendingArchive(shift);
+                      } else {
+                        void handleToggleArchive(shift);
+                      }
+                    }}
+                  >
                     {!shift.isArchived ? (
                       <>
                         <Archive className="size-4 text-muted-foreground" />
@@ -437,6 +449,28 @@ function ShiftTemplatesDataTableInner({
         isFetching={isFetching}
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
+      />
+
+      <ConfirmDialog
+        open={pendingArchive !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingArchive(null);
+        }}
+        title="Archive shift template?"
+        description={
+          pendingArchive
+            ? `Archiving "${pendingArchive.name}" hides it from future shift assignments. Existing scheduled shifts are unaffected.`
+            : ''
+        }
+        confirmLabel="Archive template"
+        variant="destructive"
+        pending={busyId !== null}
+        onConfirm={async () => {
+          if (!pendingArchive) return;
+          const target = pendingArchive;
+          setPendingArchive(null);
+          await handleToggleArchive(target);
+        }}
       />
     </div>
   );

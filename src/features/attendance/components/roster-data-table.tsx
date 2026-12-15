@@ -4,6 +4,7 @@ import { Suspense, useMemo } from 'react';
 import Link from 'next/link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { fetchApiJson } from '@/lib/api-client';
+import { formatFullDate } from '@/lib/date';
 import {
   flexRender,
   getCoreRowModel,
@@ -323,7 +324,7 @@ function RosterDataTableInner({ initialData }: { initialData?: RosterResponse })
                     <EmptyDescription>
                       {debouncedSearch
                         ? `No employees matching "${debouncedSearch}" are scheduled today.`
-                        : `There are no shifts assigned for ${rosterData.todayStr}.`}
+                        : `There are no shifts assigned for ${formatFullDate(rosterData.todayStr)}.`}
                     </EmptyDescription>
                   </EmptyHeader>
                   {!debouncedSearch && (

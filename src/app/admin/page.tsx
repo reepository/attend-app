@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { DashboardStats, RosterDataTable } from '@/features/attendance';
+import { formatFullDate } from '@/lib/date';
 import { formatBusinessDate } from '@/lib/shifts';
-import moment from 'moment';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
@@ -21,7 +21,7 @@ export default function AdminDashboardPage() {
           <CardTitle>Today&apos;s attendance roster</CardTitle>
           <CardDescription>
             Live attendance schedule and check-in status for{' '}
-            {moment(todayStr).format('MMMM DD, YYYY')}.
+            {formatFullDate(todayStr)}.
           </CardDescription>
         </CardHeader>
 

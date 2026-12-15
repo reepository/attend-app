@@ -37,6 +37,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Banner, BannerDescription, BannerTitle } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
 import {
   DropdownMenu,
@@ -103,6 +104,10 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
     isError?: boolean;
   } | null>(null);
   const [busyEmployeeId, setBusyEmployeeId] = useState<number | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    type: 'wipe-face' | 'rotate-token' | 'archive';
+    employee: EmployeeRow;
+  } | null>(null);
 
   const activeSort = sorting[0];
   const sortBy: EmployeeSortKey = (activeSort ? SORT_KEY_MAP[activeSort.id] : undefined) ?? 'id';
@@ -346,8 +351,12 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
                   </DropdownMenuItem>
 
                   {emp.faceSampleCount > 0 && (
-                    <DropdownMenuItem disabled={isBusy} onClick={() => handleWipeFace(emp)}>
-                      <Trash2 className="size-4 text-muted-foreground" />
+                    <DropdownMenuItem
+                      disabled={isBusy}
+                      variant="destructive"
+                      onClick={() => setPendingConfirm({ type: 'wipe-face', employee: emp })}
+                    >
+                      <Trash2 className="size-4" />
                       <span>Wipe face</span>
                     </DropdownMenuItem>
                   )}
@@ -357,7 +366,10 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
                     <span>{copiedId === emp.id ? 'Copied!' : 'Copy check-in link'}</span>
                   </DropdownMenuItem>
 
-                  <DropdownMenuItem disabled={isBusy} onClick={() => handleRotateToken(emp)}>
+                  <DropdownMenuItem
+                    disabled={isBusy}
+                    onClick={() => setPendingConfirm({ type: 'rotate-token', employee: emp })}
+                  >
                     <RefreshCw className="size-4 text-muted-foreground" />
                     <span>Rotate token</span>
                   </DropdownMenuItem>
@@ -367,7 +379,13 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
                   <DropdownMenuItem
                     disabled={isBusy}
                     variant={emp.isActive ? 'destructive' : 'default'}
-                    onClick={() => handleToggleArchive(emp)}
+                    onClick={() => {
+                      if (emp.isActive) {
+                        setPendingConfirm({ type: 'archive', employee: emp });
+                      } else {
+                        void handleToggleArchive(emp);
+                      }
+                    }}
                   >
                     {emp.isActive ? (
                       <>
@@ -536,6 +554,46 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
         isFetching={isFetching}
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
+      />
+
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingConfirm(null);
+        }}
+        title={
+          pendingConfirm?.type === 'wipe-face'
+            ? 'Wipe biometric face data?'
+            : pendingConfirm?.type === 'rotate-token'
+              ? 'Rotate personal check-in link?'
+              : 'Archive employee?'
+        }
+        description={
+          pendingConfirm?.type === 'wipe-face'
+            ? `This permanently deletes all encrypted face embeddings for ${pendingConfirm.employee.name}. They will not be able to check in until re-enrolled.`
+            : pendingConfirm?.type === 'rotate-token'
+              ? `This immediately invalidates ${pendingConfirm.employee.name}'s current personal check-in URL. Any previously shared link will stop working.`
+              : pendingConfirm
+                ? `${pendingConfirm.employee.name} will be deactivated and blocked from checking in until restored.`
+                : ''
+        }
+        confirmLabel={
+          pendingConfirm?.type === 'wipe-face'
+            ? 'Wipe face data'
+            : pendingConfirm?.type === 'rotate-token'
+              ? 'Rotate token'
+              : 'Archive employee'
+        }
+        variant={pendingConfirm?.type === 'rotate-token' ? 'default' : 'destructive'}
+        pending={busyEmployeeId !== null}
+        onConfirm={async () => {
+          if (!pendingConfirm) return;
+          const { type, employee } = pendingConfirm;
+          setPendingConfirm(null);
+          if (type === 'wipe-face') await handleWipeFace(employee);
+          else if (type === 'rotate-token') await handleRotateToken(employee);
+          else await handleToggleArchive(employee);
+        }}
       />
     </div>
   );

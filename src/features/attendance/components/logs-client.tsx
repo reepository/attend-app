@@ -31,10 +31,12 @@ import {
 import { overrideAttendanceLog, reviewOvertime } from '@/features/attendance/actions/attendance';
 import { useTableStorageState } from '@/hooks/use-table-storage-state';
 import { fetchApiJson } from '@/lib/api-client';
+import { formatFullDate, formatShortDate } from '@/lib/date';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Banner, BannerDescription, BannerTitle } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Card,
   CardAction,
@@ -206,6 +208,10 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
 
   const [feedback, setFeedback] = useState<{ text: string; isError: boolean } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [pendingOvertime, setPendingOvertime] = useState<{
+    row: AttendanceLogViewRow;
+    decision: 'APPROVED' | 'REJECTED';
+  } | null>(null);
 
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [overrideTarget, setOverrideTarget] = useState<AttendanceLogViewRow | null>(null);
@@ -383,7 +389,9 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
           </>
         ),
         cell: ({ row }) => (
-          <span className="text-sm text-foreground tabular-nums">{row.original.shiftDate}</span>
+          <span className="text-sm text-foreground tabular-nums">
+            {formatShortDate(row.original.shiftDate)}
+          </span>
         ),
       },
       {
@@ -587,7 +595,9 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         disabled={busyKey !== null}
-                        onClick={() => handleReviewOvertime(item.logId!, 'APPROVED')}
+                        onClick={() =>
+                          setPendingOvertime({ row: item, decision: 'APPROVED' })
+                        }
                       >
                         <CheckCircle2 className="size-4 text-emerald-600" />
                         <span>Approve overtime</span>
@@ -595,7 +605,9 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
                       <DropdownMenuItem
                         disabled={busyKey !== null}
                         variant="destructive"
-                        onClick={() => handleReviewOvertime(item.logId!, 'REJECTED')}
+                        onClick={() =>
+                          setPendingOvertime({ row: item, decision: 'REJECTED' })
+                        }
                       >
                         <XCircle className="size-4" />
                         <span>Reject overtime</span>
@@ -900,7 +912,9 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
           <DialogHeader>
             <DialogTitle>Manual attendance override</DialogTitle>
             <DialogDescription>
-              {overrideTarget ? `${overrideTarget.employeeName} • ${overrideTarget.shiftDate}` : ''}
+              {overrideTarget
+                ? `${overrideTarget.employeeName} • ${formatFullDate(overrideTarget.shiftDate)}`
+                : ''}
             </DialogDescription>
           </DialogHeader>
 
@@ -978,6 +992,34 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={pendingOvertime !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingOvertime(null);
+        }}
+        title={
+          pendingOvertime?.decision === 'APPROVED' ? 'Approve overtime?' : 'Reject overtime?'
+        }
+        description={
+          pendingOvertime
+            ? pendingOvertime.decision === 'APPROVED'
+              ? `Approve ${pendingOvertime.row.rawOvertimeMinutes ?? 0} minutes of overtime for ${pendingOvertime.row.employeeName} on ${formatFullDate(pendingOvertime.row.shiftDate)}? This decision is logged in the audit trail.`
+              : `Reject ${pendingOvertime.row.rawOvertimeMinutes ?? 0} minutes of pending overtime for ${pendingOvertime.row.employeeName} on ${formatFullDate(pendingOvertime.row.shiftDate)}? This decision is logged in the audit trail.`
+            : ''
+        }
+        confirmLabel={
+          pendingOvertime?.decision === 'APPROVED' ? 'Approve overtime' : 'Reject overtime'
+        }
+        variant={pendingOvertime?.decision === 'REJECTED' ? 'destructive' : 'default'}
+        pending={busyKey !== null}
+        onConfirm={async () => {
+          if (!pendingOvertime?.row.logId) return;
+          const { row, decision } = pendingOvertime;
+          setPendingOvertime(null);
+          await handleReviewOvertime(row.logId!, decision);
+        }}
+      />
     </div>
   );
 }

@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { format } from 'date-fns';
 import { CalendarIcon } from 'lucide-react';
+import { formatIsoDate, formatShortDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
@@ -56,7 +56,7 @@ export function DatePicker({
           }
         >
           <CalendarIcon className="size-4 text-muted-foreground" />
-          <span>{selectedDate ? format(selectedDate, 'PPP') : placeholder}</span>
+          <span>{selectedDate ? formatShortDate(selectedDate) : placeholder}</span>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-auto p-0">
           <Calendar
@@ -66,7 +66,7 @@ export function DatePicker({
             captionLayout="dropdown"
             onSelect={(date) => {
               if (!date) return;
-              onChange(format(date, 'yyyy-MM-dd'));
+              onChange(formatIsoDate(date));
               setOpen(false);
             }}
           />

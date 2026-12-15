@@ -20,6 +20,17 @@ import { updateOfficeSettings, wipeEverything } from '@/features/settings/action
 import { fetchApiJson } from '@/lib/api-client';
 import type { EffectiveOfficeSettings } from '@/lib/settings';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Banner, BannerDescription, BannerTitle } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -98,6 +109,8 @@ export function SettingsClient() {
   const [saving, setSaving] = useState(false);
   const [saveBanner, setSaveBanner] = useState<{ text: string; isError: boolean } | null>(null);
 
+  const [wipeOpen, setWipeOpen] = useState(false);
+  const [wipeConfirmation, setWipeConfirmation] = useState('');
   const [wiping, setWiping] = useState(false);
   const [wipeError, setWipeError] = useState<string | null>(null);
 
@@ -173,12 +186,12 @@ export function SettingsClient() {
     await qc.invalidateQueries({ queryKey: ['office-settings'] });
   };
 
-  const handleWipeEverything = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const handleWipeEverything = async () => {
     setWiping(true);
     setWipeError(null);
 
-    const fd = new FormData(e.currentTarget);
+    const fd = new FormData();
+    fd.set('confirmation', wipeConfirmation);
     const { error: actionError } = await wipeEverything(fd);
     if (actionError) {
       setWipeError(actionError.message);
@@ -186,6 +199,7 @@ export function SettingsClient() {
       return;
     }
 
+    setWipeOpen(false);
     qc.clear();
     router.push('/setup');
     router.refresh();
@@ -558,30 +572,57 @@ export function SettingsClient() {
               </Banner>
             )}
 
-            <form
-              onSubmit={handleWipeEverything}
-              className="flex flex-col gap-3 sm:flex-row sm:items-end"
+            <AlertDialog
+              open={wipeOpen}
+              onOpenChange={(nextOpen) => {
+                setWipeOpen(nextOpen);
+                if (!nextOpen) {
+                  setWipeConfirmation('');
+                  setWipeError(null);
+                }
+              }}
             >
-              <div className="flex-1 max-w-sm space-y-2">
-                <Label htmlFor="wipeConfirmation">
-                  Type <code className="font-semibold text-destructive">WIPE EVERYTHING</code> to
-                  confirm
-                </Label>
-                <Input
-                  id="wipeConfirmation"
-                  name="confirmation"
-                  type="text"
-                  required
-                  autoComplete="off"
-                  placeholder="WIPE EVERYTHING"
-                />
-              </div>
-
-              <Button type="submit" variant="destructive" disabled={wiping}>
+              <AlertDialogTrigger render={<Button type="button" variant="destructive" />}>
                 <AlertTriangle className="size-4" />
-                <span>{wiping ? 'Wiping...' : 'Wipe everything'}</span>
-              </Button>
-            </form>
+                <span>Wipe everything</span>
+              </AlertDialogTrigger>
+
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Factory reset the entire system?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This permanently deletes all attendance logs, shifts, employees, encrypted face
+                    embeddings, settings, and admin accounts. This action cannot be undone.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+
+                <div className="space-y-2">
+                  <Label htmlFor="wipeConfirmation">
+                    Type <code className="font-semibold text-destructive">WIPE EVERYTHING</code> to
+                    confirm
+                  </Label>
+                  <Input
+                    id="wipeConfirmation"
+                    type="text"
+                    autoComplete="off"
+                    value={wipeConfirmation}
+                    onChange={(e) => setWipeConfirmation(e.target.value)}
+                    placeholder="WIPE EVERYTHING"
+                  />
+                </div>
+
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={wiping}>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    variant="destructive"
+                    disabled={wiping || wipeConfirmation.trim() !== 'WIPE EVERYTHING'}
+                    onClick={() => void handleWipeEverything()}
+                  >
+                    {wiping ? 'Wiping…' : 'Wipe everything'}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </CardContent>
         </Card>
       )}

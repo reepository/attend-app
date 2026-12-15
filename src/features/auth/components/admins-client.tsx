@@ -29,6 +29,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Banner, BannerDescription, BannerTitle } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
 import {
   DropdownMenu,
@@ -114,6 +115,10 @@ function AdminsDataTableInner() {
     null
   );
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    type: 'revoke' | 'disable';
+    admin: AdminAccountRow;
+  } | null>(null);
 
   const activeSort = sorting[0];
   const sortBy: AdminSortKey = (activeSort ? SORT_KEY_MAP[activeSort.id] : undefined) ?? 'id';
@@ -285,7 +290,10 @@ function AdminsDataTableInner() {
                 </DropdownMenuTrigger>
 
                 <DropdownMenuContent align="end" className="w-48">
-                  <DropdownMenuItem disabled={isBusy} onClick={() => handleRevoke(admin)}>
+                  <DropdownMenuItem
+                    disabled={isBusy}
+                    onClick={() => setPendingConfirm({ type: 'revoke', admin })}
+                  >
                     <LogOut className="size-4 text-muted-foreground" />
                     <span>Revoke sessions</span>
                   </DropdownMenuItem>
@@ -296,7 +304,13 @@ function AdminsDataTableInner() {
                       <DropdownMenuItem
                         disabled={isBusy}
                         variant={admin.isActive ? 'destructive' : 'default'}
-                        onClick={() => handleRevoke(admin, !admin.isActive)}
+                        onClick={() => {
+                          if (admin.isActive) {
+                            setPendingConfirm({ type: 'disable', admin });
+                          } else {
+                            void handleRevoke(admin, true);
+                          }
+                        }}
                       >
                         {admin.isActive ? (
                           <>
@@ -463,6 +477,41 @@ function AdminsDataTableInner() {
         isFetching={isFetching}
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
+      />
+
+      <ConfirmDialog
+        open={pendingConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingConfirm(null);
+        }}
+        title={
+          pendingConfirm?.type === 'disable'
+            ? 'Disable admin account?'
+            : 'Revoke all active sessions?'
+        }
+        description={
+          pendingConfirm?.type === 'disable'
+            ? `${pendingConfirm.admin.name} (${pendingConfirm.admin.email}) will be logged out immediately and blocked from signing back in until re-enabled.`
+            : pendingConfirm
+              ? `This immediately logs ${pendingConfirm.admin.name} out of all active devices${
+                  pendingConfirm.admin.id === directoryData.currentAdminId
+                    ? ', including your current session'
+                    : ''
+                }.`
+              : ''
+        }
+        confirmLabel={
+          pendingConfirm?.type === 'disable' ? 'Disable account' : 'Revoke sessions'
+        }
+        variant="destructive"
+        pending={busyId !== null}
+        onConfirm={async () => {
+          if (!pendingConfirm) return;
+          const { type, admin } = pendingConfirm;
+          setPendingConfirm(null);
+          if (type === 'disable') await handleRevoke(admin, false);
+          else await handleRevoke(admin);
+        }}
       />
     </div>
   );
