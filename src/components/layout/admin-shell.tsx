@@ -1,11 +1,11 @@
-"use client"
+'use client';
 
-import type { ReactNode } from "react"
-import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { MoonIcon, SunIcon } from "lucide-react"
-import { AppSidebar } from "@/components/app-sidebar"
-import type { SidebarAdminInfo } from "@/components/nav-user"
+import type { ReactNode } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { MoonIcon, SunIcon } from 'lucide-react';
+import { AppSidebar } from '@/components/app-sidebar';
+import type { SidebarAdminInfo } from '@/components/nav-user';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -13,16 +13,12 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb"
-import { Button } from "@/components/ui/button"
-import { Separator } from "@/components/ui/separator"
-import {
-  SidebarInset,
-  SidebarProvider,
-  SidebarTrigger,
-} from "@/components/ui/sidebar"
+} from '@/components/ui/breadcrumb';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 
-const THEME_COOKIE_KEY = "theme-state"
+const THEME_COOKIE_KEY = 'theme-state';
 
 export function AdminShell({
   admin,
@@ -30,27 +26,27 @@ export function AdminShell({
   onLogout,
   children,
 }: {
-  admin: SidebarAdminInfo
-  defaultOpen: boolean
-  onLogout?: () => Promise<{ error: { code: string; message: string } | null }>
-  children: ReactNode
+  admin: SidebarAdminInfo;
+  defaultOpen: boolean;
+  onLogout?: () => Promise<{ error: { code: string; message: string } | null }>;
+  children: ReactNode;
 }) {
-  const pathname = usePathname()
-  const segments = pathname.split("/").filter(Boolean)
-  const currentSection = segments[1] || "dashboard"
-  const currentSubpage = segments[2]
+  const pathname = usePathname();
+  const segments = pathname.split('/').filter(Boolean);
+  const currentSection = segments[1] || 'dashboard';
+  const currentSubpage = segments[2];
 
   const toggleTheme = () => {
-    const isDark = document.documentElement.classList.toggle("dark")
-    const value = isDark ? "dark" : "light"
-    document.cookie = `${THEME_COOKIE_KEY}=${value}; path=/; max-age=31536000; SameSite=Lax`
-  }
+    const isDark = document.documentElement.classList.toggle('dark');
+    const value = isDark ? 'dark' : 'light';
+    document.cookie = `${THEME_COOKIE_KEY}=${value}; path=/; max-age=31536000; SameSite=Lax`;
+  };
 
   return (
     <SidebarProvider defaultOpen={defaultOpen}>
       <AppSidebar admin={admin} onLogout={onLogout} />
       <SidebarInset>
-        <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
+        <header className="flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
           <div className="flex items-center gap-2">
             <SidebarTrigger className="-ml-1" />
             <Separator
@@ -60,9 +56,7 @@ export function AdminShell({
             <Breadcrumb>
               <BreadcrumbList>
                 <BreadcrumbItem className="hidden md:block">
-                  <BreadcrumbLink render={<Link href="/admin" />}>
-                    App
-                  </BreadcrumbLink>
+                  <BreadcrumbLink render={<Link href="/admin" />}>App</BreadcrumbLink>
                 </BreadcrumbItem>
                 <BreadcrumbSeparator className="hidden md:block" />
                 {currentSubpage ? (
@@ -77,16 +71,12 @@ export function AdminShell({
                     </BreadcrumbItem>
                     <BreadcrumbSeparator className="hidden md:block" />
                     <BreadcrumbItem>
-                      <BreadcrumbPage className="capitalize">
-                        {currentSubpage}
-                      </BreadcrumbPage>
+                      <BreadcrumbPage className="capitalize">{currentSubpage}</BreadcrumbPage>
                     </BreadcrumbItem>
                   </>
                 ) : (
                   <BreadcrumbItem>
-                    <BreadcrumbPage className="capitalize">
-                      {currentSection}
-                    </BreadcrumbPage>
+                    <BreadcrumbPage className="capitalize">{currentSection}</BreadcrumbPage>
                   </BreadcrumbItem>
                 )}
               </BreadcrumbList>
@@ -108,5 +98,5 @@ export function AdminShell({
         <div className="flex flex-1 flex-col min-w-0">{children}</div>
       </SidebarInset>
     </SidebarProvider>
-  )
+  );
 }

@@ -1,11 +1,7 @@
 'use client';
 
 import { Suspense, useMemo, useState } from 'react';
-import {
-  keepPreviousData,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   rotateEmployeeToken,
   toggleArchiveEmployee,
@@ -13,12 +9,7 @@ import {
   wipeEmployeeFace,
 } from '@/features/employees/actions/employees';
 import { fetchApiJson } from '@/lib/api-client';
-import {
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type ColumnDef,
-} from '@tanstack/react-table';
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import { useTableStorageState } from '@/hooks/use-table-storage-state';
 import {
   AlertCircle,
@@ -37,9 +28,14 @@ import {
   Users,
   UserX,
 } from 'lucide-react';
-import type { EmployeeRow, EmployeesDirectoryResponse, EmployeeSortKey } from '@/features/employees/services/employees';
+import type {
+  EmployeeRow,
+  EmployeesDirectoryResponse,
+  EmployeeSortKey,
+} from '@/features/employees/services/employees';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Banner, BannerDescription, BannerTitle } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
 import {
@@ -432,11 +428,19 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
       />
 
       {actionBanner && (
-        <Alert variant={actionBanner.isError ? 'destructive' : 'default'} className="mb-3">
-          {actionBanner.isError ? <AlertCircle /> : <CheckCircle2 />}
-          <AlertTitle>{actionBanner.isError ? 'Action failed' : 'Updated'}</AlertTitle>
-          <AlertDescription>{actionBanner.text}</AlertDescription>
-        </Alert>
+        <Banner
+          variant={actionBanner.isError ? 'destructive' : 'default'}
+          onClose={() => setActionBanner(null)}
+          className="mb-3"
+        >
+          {actionBanner.isError ? (
+            <AlertCircle className="size-4" />
+          ) : (
+            <CheckCircle2 className="size-4" />
+          )}
+          <BannerTitle>{actionBanner.isError ? 'Action failed' : 'Updated'}</BannerTitle>
+          <BannerDescription>{actionBanner.text}</BannerDescription>
+        </Banner>
       )}
 
       {isError && (

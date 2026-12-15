@@ -33,6 +33,7 @@ import { useTableStorageState } from '@/hooks/use-table-storage-state';
 import { fetchApiJson } from '@/lib/api-client';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Banner, BannerDescription, BannerTitle } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -151,13 +152,7 @@ const VALID_HIDEABLE_COLUMNS = Object.keys(COLUMN_LABELS).filter(
   (id) => id !== 'employeeName' && id !== 'actions'
 );
 
-function LogsClientInner({
-  defaultDate,
-  businessTz,
-}: {
-  defaultDate: string;
-  businessTz: string;
-}) {
+function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; businessTz: string }) {
   const qc = useQueryClient();
 
   const [fromDate, setFromDate] = useState(defaultDate);
@@ -699,7 +694,7 @@ function LogsClientInner({
                   setEmployeeId(e.target.value);
                   setPage(1);
                 }}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-ring"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground scheme-light dark:scheme-dark focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 <option value="">All Employees</option>
                 {listData.employees.map((emp) => (
@@ -719,7 +714,7 @@ function LogsClientInner({
                   setStatusFilter(e.target.value);
                   setPage(1);
                 }}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-ring"
+                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground scheme-light dark:scheme-dark focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 <option value="">All Statuses</option>
                 <option value="CLOCKED_IN">CLOCKED_IN</option>
@@ -741,11 +736,15 @@ function LogsClientInner({
             />
 
             {feedback && (
-              <Alert variant={feedback.isError ? 'destructive' : 'default'} className="mb-3">
+              <Banner
+                variant={feedback.isError ? 'destructive' : 'default'}
+                onClose={() => setFeedback(null)}
+                className="mb-3"
+              >
                 {feedback.isError ? <AlertCircle /> : <CheckCircle2 />}
-                <AlertTitle>{feedback.isError ? 'Action failed' : 'Updated'}</AlertTitle>
-                <AlertDescription>{feedback.text}</AlertDescription>
-              </Alert>
+                <BannerTitle>{feedback.isError ? 'Action failed' : 'Updated'}</BannerTitle>
+                <BannerDescription>{feedback.text}</BannerDescription>
+              </Banner>
             )}
 
             {isError && (
@@ -823,17 +822,13 @@ function LogsClientInner({
                     <DataTable.Row
                       key={row.original.employeeShiftId}
                       className={
-                        row.original.status === 'MISSING_CLOCK_OUT'
-                          ? 'bg-destructive/5'
-                          : undefined
+                        row.original.status === 'MISSING_CLOCK_OUT' ? 'bg-destructive/5' : undefined
                       }
                     >
                       {row.getVisibleCells().map((cell) => (
                         <DataTable.Data
                           key={cell.id}
-                          className={
-                            cell.column.id === 'actions' ? 'w-24 text-right' : undefined
-                          }
+                          className={cell.column.id === 'actions' ? 'w-24 text-right' : undefined}
                         >
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </DataTable.Data>
@@ -862,9 +857,7 @@ function LogsClientInner({
           <DialogHeader>
             <DialogTitle>Manual attendance override</DialogTitle>
             <DialogDescription>
-              {overrideTarget
-                ? `${overrideTarget.employeeName} • ${overrideTarget.shiftDate}`
-                : ''}
+              {overrideTarget ? `${overrideTarget.employeeName} • ${overrideTarget.shiftDate}` : ''}
             </DialogDescription>
           </DialogHeader>
 
@@ -892,7 +885,7 @@ function LogsClientInner({
                   type="time"
                   value={overrideClockIn}
                   onChange={(e) => setOverrideClockIn(e.target.value)}
-                  className="[color-scheme:light] dark:[color-scheme:dark]"
+                  className="scheme-light dark:scheme-dark"
                 />
               </div>
 
@@ -903,7 +896,7 @@ function LogsClientInner({
                   type="time"
                   value={overrideClockOut}
                   onChange={(e) => setOverrideClockOut(e.target.value)}
-                  className="[color-scheme:light] dark:[color-scheme:dark]"
+                  className="scheme-light dark:scheme-dark"
                 />
               </div>
             </div>
