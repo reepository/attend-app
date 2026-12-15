@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { AdminShell } from '@/components/layout/admin-shell';
-import { LogoutButton } from '@/components/logout-button';
+import { LogoutButton } from '@/features/auth';
 import { getCurrentAdmin } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';

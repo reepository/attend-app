@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { loginAdmin } from '@/actions/auth';
-import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { AlertTriangle, User } from 'lucide-react';
+import { setupInitialAdmin } from '@/features/auth/actions/auth';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Card,
   CardContent,
@@ -13,7 +14,14 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Form, FormField, FormFieldError, FormInput, FormLabel } from '@/components/ui/form';
+import {
+  Form,
+  FormField,
+  FormFieldDescription,
+  FormFieldError,
+  FormInput,
+  FormLabel,
+} from '@/components/ui/form';
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -39,15 +47,29 @@ const passwordRequirements = [
   },
 ];
 
-export function LoginForm({ redirectTo }: { redirectTo: string }) {
+export function SetupAccountForm() {
   const router = useRouter();
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
+  const [nameError, setNameError] = useState('');
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [serverError, setServerError] = useState('');
   const [pending, setPending] = useState(false);
+
+  const validateName = (val: string) => {
+    const trimmed = val.trim();
+    const err = !trimmed
+      ? 'Full name is required'
+      : trimmed.length < 2
+        ? 'Name must be at least 2 characters'
+        : '';
+    setNameError(err);
+    return !err;
+  };
 
   const validateEmail = (val: string) => {
     const trimmed = val.trim();
@@ -71,41 +93,66 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
     e.preventDefault();
     setServerError('');
 
+    const isNameValid = validateName(name);
     const isEmailValid = validateEmail(email);
     const isPasswordValid = validatePassword(password);
-    if (!isEmailValid || !isPasswordValid) return;
+    if (!isNameValid || !isEmailValid || !isPasswordValid) return;
 
     setPending(true);
     const formData = new FormData();
+    formData.set('name', name.trim());
     formData.set('email', email.trim());
     formData.set('password', password);
 
-    const { error } = await loginAdmin(formData);
+    const { error } = await setupInitialAdmin(formData);
     if (error) {
       setServerError(error.message);
       setPending(false);
       return;
     }
 
-    router.push(redirectTo);
+    router.push('/admin');
     router.refresh();
   };
 
   return (
-    <Card className="w-full border-none p-0! bg-background! gap-8!">
-      <CardHeader className="gap-4 p-0!">
-        <CardTitle className="text-3xl">Login</CardTitle>
-        <CardDescription>Login to your account to use the app</CardDescription>
+    <Card className="w-full border-none p-0! bg-background!">
+      <CardHeader className="gap-4">
+        <CardTitle className="text-3xl">Create super admin</CardTitle>
+        <CardDescription>You need Super Admin account to use the app</CardDescription>
       </CardHeader>
 
       {serverError && (
-        <Alert variant="error">
-          <p>{serverError}</p>
-        </Alert>
+        <div className="p-4 rounded-lg bg-destructive/30 border border-destructive/40 text-sm text-destructive flex gap-3">
+          <AlertTriangle className="size-4 stroke-[2.5] shrink-0 mt-0.5" />
+          <div>
+            <p>{serverError}</p>
+          </div>
+        </div>
       )}
 
-      <CardContent className="p-0!">
-        <Form id="loginForm" onSubmit={handleSubmit} noValidate>
+      <CardContent>
+        <Form id="setupForm" onSubmit={handleSubmit} noValidate>
+          <FormField data-error={nameError ? 'true' : undefined}>
+            <FormLabel htmlFor="name">Full name</FormLabel>
+            <FormInput
+              id="name"
+              name="name"
+              type="text"
+              placeholder="System Admin"
+              required
+              minLength={2}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                validateName(e.target.value);
+              }}
+              onBlur={(e) => validateName(e.target.value)}
+            />
+            <FormFieldError>{nameError}</FormFieldError>
+            <FormFieldDescription>Make sure to enter your full government name</FormFieldDescription>
+          </FormField>
+
           <FormField data-error={emailError ? 'true' : undefined}>
             <FormLabel htmlFor="email">Email address</FormLabel>
             <FormInput
@@ -113,15 +160,16 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
               name="email"
               type="email"
               placeholder="admin@example.com"
+              required
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
                 validateEmail(e.target.value);
               }}
               onBlur={(e) => validateEmail(e.target.value)}
-              required
             />
             <FormFieldError>{emailError}</FormFieldError>
+            <FormFieldDescription>This will be used as your primary email address</FormFieldDescription>
           </FormField>
 
           <FormField data-error={passwordError ? 'true' : undefined}>
@@ -133,7 +181,7 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
               placeholder="********"
               minLength={8}
               required
-              autoComplete="current-password"
+              autoComplete="new-password"
               value={password}
               onFocus={() => setShowPassword(true)}
               onBlur={(e) => {
@@ -150,10 +198,15 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
         </Form>
       </CardContent>
 
-      <CardFooter className="flex flex-col gap-2 p-0!">
-        <Button type="submit" form="loginForm" disabled={pending} className="w-full">
-          {pending ? 'Logging in...' : 'Login'}
+      <CardFooter className="flex flex-col gap-2">
+        <Button type="submit" form="setupForm" disabled={pending} className="w-full">
+          {pending ? 'Setting up...' : 'Complete setup'}
+          <User className="size-4 stroke-3" />
         </Button>
+
+        <Link href="/login" className={buttonVariants({ variant: 'ghost' })}>
+          Already have an account? Login
+        </Link>
       </CardFooter>
     </Card>
   );

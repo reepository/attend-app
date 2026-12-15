@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { asc } from 'drizzle-orm';
-import { AdminsClient } from '@/components/admin/admins-client';
+import { AdminsClient } from '@/features/auth';
 import { db } from '@/db';
 import { adminTable } from '@/db/schema';
 import { getCurrentAdmin } from '@/lib/session';

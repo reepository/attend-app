@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { createAdmin, revokeAdminSession } from '@/actions/auth';
+import { createAdmin, revokeAdminSession } from '@/features/auth/actions/auth';
 import { Button } from '@/components/ui/button';
 import {
   Card,

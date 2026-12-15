@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { LogOut } from 'lucide-react';
-import { logoutAdmin } from '@/actions/auth';
+import { logoutAdmin } from '@/features/auth/actions/auth';
 import { Button } from '@/components/ui/button';
 
 export function LogoutButton() {
