@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { eq } from 'drizzle-orm';
-import { AttendanceScanner } from '@/components/islands/attendance-scanner';
+import { AttendanceScanner } from '@/features/attendance';
 import { db } from '@/db';
 import { employeeTable } from '@/db/schema';
 import { getEffectiveOfficeSettings } from '@/lib/settings';

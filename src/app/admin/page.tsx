@@ -1,10 +1,9 @@
 import type { Metadata } from 'next';
 import { count, eq } from 'drizzle-orm';
-import RosterDataTable from '@/components/islands/roster-data-table';
+import { RosterDataTable, fetchTodayRoster } from '@/features/attendance';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { db } from '@/db';
 import { attendanceLogsTable, employeeShiftsTable, employeeTable } from '@/db/schema';
-import { fetchTodayRoster } from '@/lib/roster';
 import { formatBusinessDate } from '@/lib/shifts';
 
 export const dynamic = 'force-dynamic';

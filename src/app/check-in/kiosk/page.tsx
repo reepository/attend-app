@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { AttendanceScanner } from '@/components/islands/attendance-scanner';
+import { AttendanceScanner } from '@/features/attendance';
 import { verifyTimingSafeToken } from '@/lib/auth';
 import { getEffectiveOfficeSettings } from '@/lib/settings';
 

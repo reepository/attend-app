@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { getTodayRoster } from '@/actions/attendance';
+import { getTodayRoster } from '@/features/attendance/actions/attendance';
 import {
   flexRender,
   getCoreRowModel,
@@ -12,7 +12,7 @@ import {
   type VisibilityState,
 } from '@tanstack/react-table';
 import { ArrowLeftRight, Check, Clock, Hourglass, IdCard, Target, Users } from 'lucide-react';
-import type { RosterResponse, RosterRow, RosterSortKey } from '@/lib/roster';
+import type { RosterResponse, RosterRow, RosterSortKey } from '@/features/attendance/services/roster';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';

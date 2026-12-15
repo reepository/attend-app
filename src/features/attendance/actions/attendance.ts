@@ -23,10 +23,10 @@ import {
   normalizeVector,
   type CandidateEmployeeVectors,
 } from '@/lib/face';
-import { verifyOfficeLocation } from '@/lib/geo';
+import { verifyOfficeLocation } from '@/features/attendance/services/geo';
 import { calculateOvertime } from '@/lib/overtime';
 import { checkRateLimit } from '@/lib/rate-limit';
-import { fetchTodayRoster, type RosterResponse, type RosterSortKey } from '@/lib/roster';
+import { fetchTodayRoster, type RosterResponse, type RosterSortKey } from '@/features/attendance/services/roster';
 import { getCurrentAdmin, getRequestClientIp } from '@/lib/session';
 import { getEffectiveOfficeSettings } from '@/lib/settings';
 import { localDateTimeToUtc, resolveAndRecordPunch } from '@/lib/shifts';

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type Human from '@vladmandic/human';
-import { submitAttendancePunch } from '@/actions/attendance';
+import { submitAttendancePunch } from '@/features/attendance/actions/attendance';
 import {
   getLocalMuteState,
   playAttendanceCue,
@@ -11,7 +11,7 @@ import {
   type AudioCueType,
   type AudioMode,
 } from '@/lib/audio';
-import { calculateHaversineDistanceMeters } from '@/lib/geo';
+import { calculateHaversineDistanceMeters } from '@/features/attendance/services/geo';
 import { loadHumanConstructor } from '@/lib/load-human';
 import { cn } from '@/lib/utils';
 

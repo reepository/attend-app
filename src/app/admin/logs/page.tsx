@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { and, asc, desc, eq, gte, lte, type SQL } from 'drizzle-orm';
-import { LogsClient, type AttendanceLogViewRow } from '@/components/admin/logs-client';
+import { LogsClient, type AttendanceLogViewRow } from '@/features/attendance';
 import { db } from '@/db';
 import {
   attendanceLogsTable,

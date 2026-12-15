@@ -3,7 +3,7 @@ import {
   calculateHaversineDistanceMeters,
   isIpAllowed,
   verifyOfficeLocation,
-} from '@/lib/geo';
+} from '@/features/attendance/services/geo';
 
 const baseSettings = {
   geofenceEnabled: true,
