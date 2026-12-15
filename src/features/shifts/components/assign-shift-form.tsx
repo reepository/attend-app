@@ -64,6 +64,7 @@ export function AssignShiftForm({
       isError: false,
     });
     await Promise.all([
+      qc.invalidateQueries({ queryKey: ['weekly-schedule'] }),
       qc.invalidateQueries({ queryKey: ['assigned-shifts'] }),
       qc.invalidateQueries({ queryKey: ['shift-stats'] }),
       qc.invalidateQueries({ queryKey: ['today-roster'] }),
@@ -240,7 +241,6 @@ export function AssignShiftForm({
                   name="allowOvertime"
                   type="checkbox"
                   value="true"
-                  defaultChecked
                   className="size-4 rounded border-input"
                 />
                 <span>Allow overtime (up to 180 mins)</span>

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CalendarDays, CalendarPlus, Hourglass } from 'lucide-react';
-import { AssignedShiftsDataTable, ShiftStats } from '@/features/shifts';
+import { ShiftStats, WeeklyScheduleMatrix } from '@/features/shifts';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -12,17 +12,17 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { getBusinessTimezone } from '@/lib/shifts';
+import { formatBusinessDate } from '@/lib/shifts';
 
 export const metadata: Metadata = {
   title: 'Attend - Scheduled Shifts',
 };
 
 export default function AdminShiftsPage() {
-  const businessTz = getBusinessTimezone();
+  const todayStr = formatBusinessDate();
 
   return (
-    <div className="flex flex-col gap-5 p-5">
+    <div className="flex min-w-0 flex-col gap-5 p-5">
       <ShiftStats />
 
       <Tabs value="assigned">
@@ -44,9 +44,9 @@ export default function AdminShiftsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Scheduled employee shifts</CardTitle>
+          <CardTitle>Weekly shift schedule</CardTitle>
           <CardDescription>
-            Concrete shift instances converted from {businessTz} into UTC check-in/out windows.
+            Plan weekly employee shifts, manage WFH overrides, and monitor daily coverage.
           </CardDescription>
           <CardAction>
             <Button size="sm" nativeButton={false} render={<Link href="/admin/shifts/assign" />}>
@@ -57,7 +57,7 @@ export default function AdminShiftsPage() {
         </CardHeader>
 
         <CardContent>
-          <AssignedShiftsDataTable />
+          <WeeklyScheduleMatrix defaultTodayStr={todayStr} />
         </CardContent>
       </Card>
     </div>

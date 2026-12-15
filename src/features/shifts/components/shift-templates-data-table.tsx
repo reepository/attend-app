@@ -180,6 +180,7 @@ function ShiftTemplatesDataTableInner({
 
     await Promise.all([
       qc.invalidateQueries({ queryKey: ['shift-templates'] }),
+      qc.invalidateQueries({ queryKey: ['weekly-schedule'] }),
       qc.invalidateQueries({ queryKey: ['assigned-shifts'] }),
       qc.invalidateQueries({ queryKey: ['today-roster'] }),
       qc.invalidateQueries({ queryKey: ['attendance-logs'] }),
