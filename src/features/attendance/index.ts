@@ -1,4 +1,4 @@
-export { AttendanceScanner } from './components/AttendanceScanner';
-export { default as RosterDataTable } from './components/RosterDataTable';
-export { LogsClient, type AttendanceLogViewRow } from './components/LogsClient';
+export { AttendanceScanner } from './components/attendance-scanner';
+export { default as RosterDataTable } from './components/roster-data-table';
+export { LogsClient, type AttendanceLogViewRow } from './components/logs-client';
 export { fetchTodayRoster } from './services/roster';

@@ -1,6 +1,5 @@
-export { LoginForm } from './components/LoginForm';
-export { SetupAccountForm } from './components/SetupAccountForm';
-export { FormIllustration } from './components/FormIllustration';
-export { LogoutButton } from './components/LogoutButton';
-export { AdminsClient } from './components/AdminsClient';
-
+export { LoginForm } from './components/login-form';
+export { SetupAccountForm } from './components/setup-account-form';
+export { FormIllustration } from './components/form-illustration';
+export { LogoutButton } from './components/logout-button';
+export { AdminsClient } from './components/admins-client';

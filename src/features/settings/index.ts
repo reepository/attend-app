@@ -1,2 +1,1 @@
-export { SettingsClient } from './components/SettingsClient';
-
+export { SettingsClient } from './components/settings-client';
