@@ -2,75 +2,98 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { AlertCircle, UserPlus } from 'lucide-react';
 import { createEmployee } from '@/features/employees/actions/employees';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Form, FormField, FormInput, FormLabel } from '@/components/ui/form';
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 export function CreateEmployeeForm() {
   const qc = useQueryClient();
   const formRef = useRef<HTMLFormElement | null>(null);
+  const [open, setOpen] = useState(false);
+  const [allowOffsite, setAllowOffsite] = useState(false);
   const [pending, setPending] = useState(false);
-  const [feedback, setFeedback] = useState<{ text: string; isError: boolean } | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen);
+    if (!nextOpen) {
+      setErrorMessage(null);
+      setAllowOffsite(false);
+      formRef.current?.reset();
+    }
+  };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setPending(true);
-    setFeedback(null);
+    setErrorMessage(null);
 
     const formData = new FormData(e.currentTarget);
+    if (allowOffsite) {
+      formData.set('allowOffsite', 'true');
+    } else {
+      formData.delete('allowOffsite');
+    }
+
     const { data, error } = await createEmployee(formData);
     setPending(false);
 
     if (error || !data) {
-      setFeedback({ text: error?.message ?? 'Failed to create employee.', isError: true });
+      setErrorMessage(error?.message ?? 'Failed to create employee.');
       return;
     }
 
-    setFeedback({
-      text: `Added ${data.employee.name} (${data.employee.employeeCode}).`,
-      isError: false,
-    });
     formRef.current?.reset();
+    setAllowOffsite(false);
+    setOpen(false);
     await Promise.all([
       qc.invalidateQueries({ queryKey: ['employees-directory'] }),
+      qc.invalidateQueries({ queryKey: ['employee-stats'] }),
       qc.invalidateQueries({ queryKey: ['dashboard-stats'] }),
     ]);
   };
 
   return (
-    <Card className="w-full max-w-xs shrink-0">
-      <CardHeader>
-        <CardTitle>Add new employee</CardTitle>
-        <CardDescription>
-          Register an employee and generate their personal check-in link.
-        </CardDescription>
-      </CardHeader>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogTrigger render={<Button size="sm" />}>
+        <UserPlus className="size-4" />
+        <span>Add employee</span>
+      </DialogTrigger>
 
-      {feedback && (
-        <div
-          className={
-            feedback.isError
-              ? 'mx-6 mb-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600'
-              : 'mx-6 mb-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700'
-          }
-        >
-          {feedback.text}
-        </div>
-      )}
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add new employee</DialogTitle>
+          <DialogDescription>
+            Register an employee and generate their personal check-in link.
+          </DialogDescription>
+        </DialogHeader>
 
-      <CardContent>
-        <Form ref={formRef} id="createEmployeeForm" onSubmit={handleSubmit}>
-          <FormField>
-            <FormLabel htmlFor="employeeCode">Employee code</FormLabel>
-            <FormInput
+        {errorMessage && (
+          <Alert variant="destructive">
+            <AlertCircle />
+            <AlertTitle>Unable to add employee</AlertTitle>
+            <AlertDescription>{errorMessage}</AlertDescription>
+          </Alert>
+        )}
+
+        <form ref={formRef} id="createEmployeeForm" onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="employeeCode">Employee code</Label>
+            <Input
               id="employeeCode"
               name="employeeCode"
               type="text"
@@ -78,11 +101,11 @@ export function CreateEmployeeForm() {
               required
               minLength={2}
             />
-          </FormField>
+          </div>
 
-          <FormField>
-            <FormLabel htmlFor="name">Full name</FormLabel>
-            <FormInput
+          <div className="space-y-2">
+            <Label htmlFor="name">Full name</Label>
+            <Input
               id="name"
               name="name"
               type="text"
@@ -90,29 +113,31 @@ export function CreateEmployeeForm() {
               required
               minLength={2}
             />
-          </FormField>
+          </div>
 
-          <FormField>
-            <label className="flex items-center gap-2.5 text-sm text-foreground cursor-pointer pt-1">
-              <input
-                id="allowOffsite"
-                name="allowOffsite"
-                type="checkbox"
-                value="true"
-                className="size-4 rounded border-input"
-              />
-              <span>Allow offsite check-in (exempt from office geofence)</span>
-            </label>
-          </FormField>
-        </Form>
-      </CardContent>
+          <label
+            htmlFor="allowOffsite"
+            className="flex items-start gap-2.5 pt-1 text-sm text-foreground cursor-pointer select-none"
+          >
+            <Checkbox
+              id="allowOffsite"
+              checked={allowOffsite}
+              onCheckedChange={(checked) => setAllowOffsite(checked === true)}
+              className="mt-0.5"
+            />
+            <span>Allow offsite check-in (exempt from office geofence)</span>
+          </label>
+        </form>
 
-      <CardFooter>
-        <Button type="submit" form="createEmployeeForm" disabled={pending} className="w-full">
-          {pending ? 'Creating...' : 'Create employee'}
-        </Button>
-      </CardFooter>
-    </Card>
+        <DialogFooter>
+          <DialogClose render={<Button type="button" variant="outline" disabled={pending} />}>
+            Cancel
+          </DialogClose>
+          <Button type="submit" form="createEmployeeForm" disabled={pending}>
+            {pending ? 'Creating...' : 'Create employee'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
-

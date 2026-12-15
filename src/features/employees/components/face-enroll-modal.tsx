@@ -205,7 +205,10 @@ export function FaceEnrollModal() {
         text: `Saved ${data.sampleCount} encrypted face samples for ${data.employeeName}.`,
         isError: false,
       });
-      await qc.invalidateQueries({ queryKey: ['employees-directory'] });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['employees-directory'] }),
+        qc.invalidateQueries({ queryKey: ['employee-stats'] }),
+      ]);
       setTimeout(() => {
         setSaving(false);
         handleClose();

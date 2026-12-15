@@ -21,9 +21,11 @@ import {
 } from '@tanstack/react-table';
 import { useTableStorageState } from '@/hooks/use-table-storage-state';
 import {
+  AlertCircle,
   Archive,
   ArchiveRestore,
   Check,
+  CheckCircle2,
   Copy,
   IdCard,
   MapPin,
@@ -33,11 +35,19 @@ import {
   Settings2,
   Trash2,
   Users,
+  UserX,
 } from 'lucide-react';
 import type { EmployeeRow, EmployeesDirectoryResponse, EmployeeSortKey } from '@/features/employees/services/employees';
-import { Alert } from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const COLUMN_LABELS: Record<string, string> = {
@@ -144,7 +154,11 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
     };
 
   const refreshDirectory = async () => {
-    await qc.invalidateQueries({ queryKey: ['employees-directory'] });
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['employees-directory'] }),
+      qc.invalidateQueries({ queryKey: ['employee-stats'] }),
+      qc.invalidateQueries({ queryKey: ['dashboard-stats'] }),
+    ]);
   };
 
   const handleToggleOffsite = async (emp: EmployeeRow) => {
@@ -252,7 +266,11 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
         ),
         cell: ({ row }) => {
           const emp = row.original;
-          return emp.allowOffsite ? <Badge>Offsite allowed</Badge> : <Badge>Office geofence</Badge>;
+          return emp.allowOffsite ? (
+            <Badge variant="secondary">Offsite allowed</Badge>
+          ) : (
+            <Badge variant="outline">Office geofence</Badge>
+          );
         },
       },
       {
@@ -267,9 +285,9 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
         cell: ({ row }) => {
           const count = row.original.faceSampleCount;
           return count > 0 ? (
-            <Badge variant="info">{count} samples</Badge>
+            <Badge variant="secondary">{count} samples</Badge>
           ) : (
-            <Badge variant="warning">Not enrolled</Badge>
+            <Badge variant="outline">Not enrolled</Badge>
           );
         },
       },
@@ -284,9 +302,11 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
         ),
         cell: ({ row }) =>
           row.original.isActive ? (
-            <Badge variant="success">Active</Badge>
+            <Badge variant="default">Active</Badge>
           ) : (
-            <Badge className="text-muted-foreground">Archived</Badge>
+            <Badge variant="outline" className="text-muted-foreground">
+              Archived
+            </Badge>
           ),
       },
       {
@@ -460,14 +480,20 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
       />
 
       {actionBanner && (
-        <Alert variant={actionBanner.isError ? 'error' : 'warning'} className="mb-3">
-          <p>{actionBanner.text}</p>
+        <Alert variant={actionBanner.isError ? 'destructive' : 'default'} className="mb-3">
+          {actionBanner.isError ? <AlertCircle /> : <CheckCircle2 />}
+          <AlertTitle>{actionBanner.isError ? 'Action failed' : 'Updated'}</AlertTitle>
+          <AlertDescription>{actionBanner.text}</AlertDescription>
         </Alert>
       )}
 
       {isError && (
-        <Alert variant="error" className="mb-3">
-          <p>{error instanceof Error ? error.message : 'Failed to load employees.'}</p>
+        <Alert variant="destructive" className="mb-3">
+          <AlertCircle />
+          <AlertTitle>Unable to load employees</AlertTitle>
+          <AlertDescription>
+            {error instanceof Error ? error.message : 'Failed to load employees.'}
+          </AlertDescription>
         </Alert>
       )}
 
@@ -510,11 +536,23 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
             <DataTable.Row>
               <DataTable.Data
                 colSpan={visibleColCount}
-                className="justify-center py-8 text-muted-foreground"
+                className="justify-center p-0 hover:bg-transparent"
               >
-                {debouncedSearch
-                  ? `No employees matching "${debouncedSearch}".`
-                  : 'No employees registered yet. Add your first employee on the right.'}
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <UserX />
+                    </EmptyMedia>
+                    <EmptyTitle>
+                      {debouncedSearch ? 'No matching employees' : 'No employees registered yet'}
+                    </EmptyTitle>
+                    <EmptyDescription>
+                      {debouncedSearch
+                        ? `No employees matching "${debouncedSearch}" were found.`
+                        : 'Click "Add employee" above to register your first employee.'}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
               </DataTable.Data>
             </DataTable.Row>
           ) : (
