@@ -3,6 +3,12 @@ import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 import { QueryProvider } from '@/components/providers/query-provider';
 import '@/styles/global.css';
+import { Manrope, Geist } from "next/font/google";
+import { cn } from "@/lib/utils";
+
+const geistHeading = Geist({subsets:['latin'],variable:'--font-heading'});
+
+const manrope = Manrope({subsets:['latin'],variable:'--font-sans'});
 
 export const metadata: Metadata = {
   title: {
@@ -24,7 +30,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const isDarkTheme = cookieStore.get('theme-state')?.value === 'dark';
 
   return (
-    <html lang="en" className={isDarkTheme ? 'scroll-smooth dark' : 'scroll-smooth'}>
+    <html lang="en" className={cn(isDarkTheme ? 'scroll-smooth dark' : 'scroll-smooth', "font-sans", manrope.variable, geistHeading.variable)}>
       <body>
         <a
           href="#main-content"
