@@ -1,12 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CalendarDays, CalendarPlus, Hourglass } from 'lucide-react';
-import AssignedShiftsDataTable from '@/components/islands/assigned-shifts-data-table';
+import { AssignedShiftsDataTable, fetchAssignedShifts } from '@/features/shifts';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TabItem, Tabs } from '@/components/ui/tabs';
 import { getBusinessTimezone } from '@/lib/shifts';
-import { fetchAssignedShifts } from '@/lib/shifts-directory';
 
 export const dynamic = 'force-dynamic';
 

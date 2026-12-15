@@ -15,7 +15,7 @@ import {
   type AssignedShiftSortKey,
   type ShiftTemplatesResponse,
   type ShiftTemplateSortKey,
-} from '@/lib/shifts-directory';
+} from '@/features/shifts/services/shifts-directory';
 
 const normalizeTime = (t: string): string => (t.length === 5 ? `${t}:00` : t);
 

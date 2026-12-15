@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { createShiftTemplate } from '@/actions/shifts';
+import { createShiftTemplate } from '@/features/shifts/actions/shifts';
 import { Button } from '@/components/ui/button';
 import {
   Card,

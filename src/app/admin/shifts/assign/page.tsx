@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { asc, eq, isNull } from 'drizzle-orm';
-import { AssignShiftForm } from '@/components/admin/assign-shift-form';
+import { AssignShiftForm } from '@/features/shifts';
 import { buttonVariants } from '@/components/ui/button';
 import { db } from '@/db';
 import { employeeTable, shiftsTable } from '@/db/schema';

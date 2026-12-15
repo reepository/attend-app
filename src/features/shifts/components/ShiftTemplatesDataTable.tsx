@@ -6,7 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { deleteEmployeeShift, getAssignedShifts } from '@/actions/shifts';
+import { getShiftTemplates, toggleArchiveShiftTemplate } from '@/features/shifts/actions/shifts';
 import {
   flexRender,
   getCoreRowModel,
@@ -16,59 +16,49 @@ import {
   type VisibilityState,
 } from '@tanstack/react-table';
 import {
-  Calendar,
+  Archive,
+  ArchiveRestore,
   Check,
   Clock,
   Hourglass,
-  IdCard,
   MoreHorizontal,
   Settings2,
   Timer,
-  Trash2,
-  Users,
 } from 'lucide-react';
 import type {
-  AssignedShiftRow,
-  AssignedShiftsResponse,
-  AssignedShiftSortKey,
-} from '@/lib/shifts-directory';
+  ShiftTemplateRow,
+  ShiftTemplatesResponse,
+  ShiftTemplateSortKey,
+} from '@/features/shifts/services/shifts-directory';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const COLUMN_LABELS: Record<string, string> = {
-  shiftDate: 'Shift date',
-  employeeName: 'Employee',
-  employeeCode: 'Employee ID',
-  shiftName: 'Shift',
-  shiftHour: 'Shift hour',
-  allowOvertime: 'Overtime',
-  attendanceStatus: 'Attendance',
+  name: 'Shift name',
+  hours: 'Hours',
+  graceLateMinutes: 'Grace period',
+  isArchived: 'Status',
   actions: 'Actions',
 };
 
-const SORT_KEY_MAP: Record<string, AssignedShiftSortKey> = {
-  shiftDate: 'shiftDate',
-  employeeName: 'employeeName',
-  employeeCode: 'employeeCode',
-  shiftName: 'shiftName',
-  shiftHour: 'startTime',
-  allowOvertime: 'allowOvertime',
-  attendanceStatus: 'attendanceStatus',
+const SORT_KEY_MAP: Record<string, ShiftTemplateSortKey> = {
+  name: 'name',
+  hours: 'startTime',
+  graceLateMinutes: 'graceLateMinutes',
+  isArchived: 'archivedAt',
 };
 
-function AssignedShiftsDataTableInner({
+function ShiftTemplatesDataTableInner({
   initialData,
 }: {
-  initialData: AssignedShiftsResponse;
+  initialData: ShiftTemplatesResponse;
 }) {
   const qc = useQueryClient();
   const [page, setPage] = useState(initialData.page);
   const [pageSize, setPageSize] = useState(initialData.pageSize);
-  const [sorting, setSorting] = useState<SortingState>([
-    { id: 'shiftDate', desc: true },
-  ]);
+  const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -110,24 +100,24 @@ function AssignedShiftsDataTableInner({
   }, [openMenuId]);
 
   const activeSort = sorting[0];
-  const sortBy: AssignedShiftSortKey =
-    (activeSort ? SORT_KEY_MAP[activeSort.id] : undefined) ?? 'shiftDate';
+  const sortBy: ShiftTemplateSortKey =
+    (activeSort ? SORT_KEY_MAP[activeSort.id] : undefined) ?? 'id';
   const sortDir: 'asc' | 'desc' = activeSort?.desc ? 'desc' : 'asc';
 
   const isInitialQuery =
     page === initialData.page &&
     pageSize === initialData.pageSize &&
-    sortBy === 'shiftDate' &&
-    sortDir === 'desc' &&
+    sortBy === 'id' &&
+    sortDir === 'asc' &&
     debouncedSearch === '';
 
   const { data, isFetching, isError, error } = useQuery({
     queryKey: [
-      'assigned-shifts',
+      'shift-templates',
       { page, pageSize, sortBy, sortDir, search: debouncedSearch },
     ],
     queryFn: async () => {
-      const res = await getAssignedShifts({
+      const res = await getShiftTemplates({
         page,
         pageSize,
         sortBy,
@@ -143,142 +133,85 @@ function AssignedShiftsDataTableInner({
 
   const listData = data ?? initialData;
 
-  const handleDeleteAssignment = async (item: AssignedShiftRow) => {
-    setBusyId(item.id);
+  const handleToggleArchive = async (shift: ShiftTemplateRow) => {
+    setBusyId(shift.id);
     setActionBanner(null);
-    const res = await deleteEmployeeShift(item.id);
+    const res = await toggleArchiveShiftTemplate(shift.id, !shift.isArchived);
     setBusyId(null);
     if (res.error) {
       setActionBanner({ text: res.error.message, isError: true });
       return;
     }
     setActionBanner({
-      text: `Removed ${item.shiftName} on ${item.shiftDate} for ${item.employeeName}.`,
+      text: `${shift.isArchived ? 'Restored' : 'Archived'} shift template "${shift.name}".`,
     });
-    await qc.invalidateQueries({ queryKey: ['assigned-shifts'] });
+    await qc.invalidateQueries({ queryKey: ['shift-templates'] });
   };
 
-  const columns = useMemo<ColumnDef<AssignedShiftRow>[]>(
+  const columns = useMemo<ColumnDef<ShiftTemplateRow>[]>(
     () => [
       {
-        id: 'shiftDate',
-        accessorKey: 'shiftDate',
+        id: 'name',
+        accessorKey: 'name',
         enableHiding: false,
         header: () => (
           <>
-            <Calendar className="size-4 shrink-0" />
-            <span>Shift date</span>
-          </>
-        ),
-        cell: ({ row }) => (
-          <span className="text-sm text-foreground">{row.original.shiftDate}</span>
-        ),
-      },
-      {
-        id: 'employeeName',
-        accessorKey: 'employeeName',
-        header: () => (
-          <>
-            <Users className="size-4 shrink-0" />
-            <span>Employee</span>
-          </>
-        ),
-        cell: ({ row }) => (
-          <span className="text-foreground truncate">
-            {row.original.employeeName}
-          </span>
-        ),
-      },
-      {
-        id: 'employeeCode',
-        accessorKey: 'employeeCode',
-        header: () => (
-          <>
-            <IdCard className="size-4 shrink-0" />
-            <span>Employee ID</span>
-          </>
-        ),
-        cell: ({ row }) => (
-          <span className="text-sm text-muted-foreground">
-            {row.original.employeeCode}
-          </span>
-        ),
-      },
-      {
-        id: 'shiftName',
-        accessorKey: 'shiftName',
-        header: () => (
-          <>
             <Hourglass className="size-3.5 shrink-0" />
-            <span>Shift</span>
+            <span>Shift name</span>
           </>
         ),
         cell: ({ row }) => (
-          <span className="text-sm text-foreground">{row.original.shiftName}</span>
+          <span className="text-foreground">{row.original.name}</span>
         ),
       },
       {
-        id: 'shiftHour',
-        accessorKey: 'shiftHour',
+        id: 'hours',
+        accessorKey: 'hours',
         header: () => (
           <>
             <Clock className="size-3.5 shrink-0" />
-            <span>Shift hour</span>
+            <span>Hours</span>
           </>
         ),
         cell: ({ row }) => (
           <div className="flex flex-wrap items-center gap-1.5 text-sm text-foreground">
-            <span>{row.original.shiftHour}</span>
+            <span>{row.original.hours}</span>
             {row.original.crossesMidnight && (
-              <Badge variant="info">+1d overnight</Badge>
+              <Badge variant="info">Crosses midnight</Badge>
             )}
           </div>
         ),
       },
       {
-        id: 'allowOvertime',
-        accessorKey: 'allowOvertime',
+        id: 'graceLateMinutes',
+        accessorKey: 'graceLateMinutes',
         header: () => (
           <>
             <Timer className="size-4 shrink-0" />
-            <span>Overtime</span>
+            <span>Grace period</span>
           </>
         ),
-        cell: ({ row }) =>
-          row.original.allowOvertime ? (
-            <span className="text-sm text-muted-foreground">
-              Up to {row.original.maxOvertimeMinutes}m
-            </span>
-          ) : (
-            <Badge>Disabled</Badge>
-          ),
+        cell: ({ row }) => (
+          <span className="text-sm text-muted-foreground">
+            {row.original.graceLateMinutes} mins
+          </span>
+        ),
       },
       {
-        id: 'attendanceStatus',
-        accessorKey: 'attendanceStatus',
+        id: 'isArchived',
+        accessorKey: 'isArchived',
         header: () => (
           <>
             <Check className="size-4 shrink-0" />
-            <span>Attendance</span>
+            <span>Status</span>
           </>
         ),
-        cell: ({ row }) => {
-          const status = row.original.attendanceStatus;
-          const variant =
-            status === 'CLOCKED_OUT'
-              ? 'success'
-              : status === 'CLOCKED_IN'
-                ? 'info'
-                : status === 'MISSING_CLOCK_OUT'
-                  ? 'danger'
-                  : 'default';
-
-          return (
-            <Badge variant={variant} className="capitalize">
-              {status.toLowerCase().replace(/_/g, ' ')}
-            </Badge>
-          );
-        },
+        cell: ({ row }) =>
+          !row.original.isArchived ? (
+            <Badge variant="success">Active</Badge>
+          ) : (
+            <Badge className="text-muted-foreground">Archived</Badge>
+          ),
       },
       {
         id: 'actions',
@@ -290,9 +223,9 @@ function AssignedShiftsDataTableInner({
           </>
         ),
         cell: ({ row }) => {
-          const item = row.original;
-          const isBusy = busyId === item.id;
-          const isOpen = openMenuId === item.id;
+          const shift = row.original;
+          const isBusy = busyId === shift.id;
+          const isOpen = openMenuId === shift.id;
 
           return (
             <div
@@ -301,28 +234,37 @@ function AssignedShiftsDataTableInner({
             >
               <button
                 type="button"
-                aria-label={`Actions for ${item.employeeName}`}
+                aria-label={`Actions for ${shift.name}`}
                 aria-expanded={isOpen}
                 disabled={isBusy}
-                onClick={() => setOpenMenuId(isOpen ? null : item.id)}
+                onClick={() => setOpenMenuId(isOpen ? null : shift.id)}
                 className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-accent disabled:opacity-50"
               >
                 <MoreHorizontal className="size-4" />
               </button>
 
               {isOpen && (
-                <div className="absolute right-0 top-9 z-30 w-44 rounded-lg border border-border bg-card p-1.5 shadow-lg">
+                <div className="absolute right-0 top-9 z-30 w-40 rounded-lg border border-border bg-card p-1.5 shadow-lg">
                   <button
                     type="button"
                     disabled={isBusy}
                     onClick={() => {
                       setOpenMenuId(null);
-                      handleDeleteAssignment(item);
+                      handleToggleArchive(shift);
                     }}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-destructive hover:bg-muted disabled:opacity-50"
+                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
                   >
-                    <Trash2 className="size-4" />
-                    <span>Remove shift</span>
+                    {!shift.isArchived ? (
+                      <>
+                        <Archive className="size-4 text-muted-foreground" />
+                        <span>Archive</span>
+                      </>
+                    ) : (
+                      <>
+                        <ArchiveRestore className="size-4 text-muted-foreground" />
+                        <span>Restore</span>
+                      </>
+                    )}
                   </button>
                 </div>
               )}
@@ -371,7 +313,7 @@ function AssignedShiftsDataTableInner({
       <DataTable.Toolbar
         searchValue={searchInput}
         onSearchChange={setSearchInput}
-        searchPlaceholder="Search by employee, ID, shift, or date"
+        searchPlaceholder="Search shift template by name"
         columns={columnToggles}
         isFetching={isFetching}
       />
@@ -390,7 +332,7 @@ function AssignedShiftsDataTableInner({
           <p>
             {error instanceof Error
               ? error.message
-              : 'Failed to load scheduled shifts.'}
+              : 'Failed to load shift templates.'}
           </p>
         </Alert>
       )}
@@ -444,8 +386,8 @@ function AssignedShiftsDataTableInner({
                 className="justify-center py-8 text-muted-foreground"
               >
                 {debouncedSearch
-                  ? `No scheduled shifts matching "${debouncedSearch}".`
-                  : 'No shifts assigned yet. Use the form on the right to schedule employees.'}
+                  ? `No shift templates matching "${debouncedSearch}".`
+                  : 'No shift templates created yet.'}
               </DataTable.Data>
             </DataTable.Row>
           ) : (
@@ -485,11 +427,11 @@ function AssignedShiftsDataTableInner({
   );
 }
 
-export default function AssignedShiftsDataTable({
+export default function ShiftTemplatesDataTable({
   initialData,
 }: {
-  initialData: AssignedShiftsResponse;
+  initialData: ShiftTemplatesResponse;
 }) {
-  return <AssignedShiftsDataTableInner initialData={initialData} />;
+  return <ShiftTemplatesDataTableInner initialData={initialData} />;
 }
 

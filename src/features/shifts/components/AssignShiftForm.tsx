@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { assignEmployeeShiftsBulk } from '@/actions/shifts';
+import { assignEmployeeShiftsBulk } from '@/features/shifts/actions/shifts';
 import { Button } from '@/components/ui/button';
 import {
   Card,
