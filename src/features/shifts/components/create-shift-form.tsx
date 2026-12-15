@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { SyntheticEvent, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { createShiftTemplate } from '@/features/shifts/actions/shifts';
 import { Button } from '@/components/ui/button';
@@ -20,12 +20,12 @@ export function CreateShiftForm() {
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; isError: boolean } | null>(null);
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: SyntheticEvent) => {
     e.preventDefault();
     setPending(true);
     setFeedback(null);
 
-    const formData = new FormData(e.currentTarget);
+    const formData = new FormData(e.currentTarget as HTMLFormElement);
     const { data, error } = await createShiftTemplate(formData);
     setPending(false);
 
@@ -39,7 +39,10 @@ export function CreateShiftForm() {
       isError: false,
     });
     formRef.current?.reset();
-    await qc.invalidateQueries({ queryKey: ['shift-templates'] });
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['shift-templates'] }),
+      qc.invalidateQueries({ queryKey: ['shift-stats'] }),
+    ]);
   };
 
   return (
@@ -86,7 +89,7 @@ export function CreateShiftForm() {
                   name="startTime"
                   type="time"
                   defaultValue="08:00"
-                  className="[color-scheme:light] dark:[color-scheme:dark]"
+                  className="scheme-light dark:scheme-dark"
                   required
                 />
               </FormField>
@@ -98,7 +101,7 @@ export function CreateShiftForm() {
                   name="endTime"
                   type="time"
                   defaultValue="17:00"
-                  className="[color-scheme:light] dark:[color-scheme:dark]"
+                  className="scheme-light dark:scheme-dark"
                   required
                 />
               </FormField>
@@ -141,4 +144,3 @@ export function CreateShiftForm() {
     </div>
   );
 }
-

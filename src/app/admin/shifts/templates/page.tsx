@@ -1,10 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CalendarDays, Hourglass, Plus } from 'lucide-react';
-import { ShiftTemplatesDataTable } from '@/features/shifts';
-import { buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { TabItem, Tabs } from '@/components/ui/tabs';
+import { CalendarDays, Hourglass } from 'lucide-react';
+import { CreateShiftDialog, ShiftStats, ShiftTemplatesDataTable } from '@/features/shifts';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getBusinessTimezone } from '@/lib/shifts';
 
 export const metadata: Metadata = {
@@ -16,23 +22,24 @@ export default function AdminShiftTemplatesPage() {
 
   return (
     <div className="flex flex-col gap-5 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs>
-          <TabItem href="/admin/shifts" active={false}>
+      <ShiftStats />
+
+      <Tabs value="templates">
+        <TabsList>
+          <TabsTrigger value="assigned" nativeButton={false} render={<Link href="/admin/shifts" />}>
             <CalendarDays className="size-4" />
             <span>Scheduled employee shifts</span>
-          </TabItem>
-          <TabItem href="/admin/shifts/templates" active={true}>
+          </TabsTrigger>
+          <TabsTrigger
+            value="templates"
+            nativeButton={false}
+            render={<Link href="/admin/shifts/templates" />}
+          >
             <Hourglass className="size-4" />
             <span>Shift templates</span>
-          </TabItem>
-        </Tabs>
-
-        <Link href="/admin/shifts/new" className={buttonVariants({ size: 'sm' })}>
-          <Plus className="size-4" />
-          <span>New shift template</span>
-        </Link>
-      </div>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
 
       <Card>
         <CardHeader>
@@ -40,6 +47,9 @@ export default function AdminShiftTemplatesPage() {
           <CardDescription>
             Reusable shift definitions in {businessTz} local time.
           </CardDescription>
+          <CardAction>
+            <CreateShiftDialog />
+          </CardAction>
         </CardHeader>
 
         <CardContent>

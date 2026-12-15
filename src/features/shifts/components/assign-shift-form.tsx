@@ -12,7 +12,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Form, FormField, FormInput, FormLabel } from '@/components/ui/form';
+import { DatePicker } from '@/components/ui/date-picker';
+import { Form, FormField, FormLabel } from '@/components/ui/form';
 
 export function AssignShiftForm({
   activeShifts,
@@ -27,6 +28,8 @@ export function AssignShiftForm({
 }) {
   const qc = useQueryClient();
   const [targetMode, setTargetMode] = useState<'SELECTED' | 'ALL'>('SELECTED');
+  const [startDate, setStartDate] = useState(todayStr);
+  const [endDate, setEndDate] = useState(todayStr);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; isError: boolean } | null>(null);
 
@@ -52,6 +55,7 @@ export function AssignShiftForm({
     });
     await Promise.all([
       qc.invalidateQueries({ queryKey: ['assigned-shifts'] }),
+      qc.invalidateQueries({ queryKey: ['shift-stats'] }),
       qc.invalidateQueries({ queryKey: ['today-roster'] }),
       qc.invalidateQueries({ queryKey: ['dashboard-stats'] }),
     ]);
@@ -139,7 +143,7 @@ export function AssignShiftForm({
                 id="shiftId"
                 name="shiftId"
                 required
-                className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-ring"
+                className="h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground scheme-light dark:scheme-dark focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 {activeShifts.map((shift) => (
                   <option key={shift.id} value={shift.id}>
@@ -149,27 +153,29 @@ export function AssignShiftForm({
               </select>
             </FormField>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField>
                 <FormLabel htmlFor="startDate">From date ({businessTz})</FormLabel>
-                <FormInput
+                <DatePicker
                   id="startDate"
                   name="startDate"
-                  type="date"
-                  defaultValue={todayStr}
-                  className="[color-scheme:light] dark:[color-scheme:dark]"
-                  required
+                  value={startDate}
+                  onChange={(next) => {
+                    setStartDate(next);
+                    if (endDate && next > endDate) {
+                      setEndDate(next);
+                    }
+                  }}
                 />
               </FormField>
 
               <FormField>
                 <FormLabel htmlFor="endDate">To date (optional)</FormLabel>
-                <FormInput
+                <DatePicker
                   id="endDate"
                   name="endDate"
-                  type="date"
-                  defaultValue={todayStr}
-                  className="[color-scheme:light] dark:[color-scheme:dark]"
+                  value={endDate}
+                  onChange={setEndDate}
                 />
               </FormField>
             </div>
@@ -199,4 +205,3 @@ export function AssignShiftForm({
     </div>
   );
 }
-

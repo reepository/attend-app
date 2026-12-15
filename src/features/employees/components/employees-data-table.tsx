@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import {
   keepPreviousData,
   useQuery,
@@ -40,7 +40,15 @@ import {
 import type { EmployeeRow, EmployeesDirectoryResponse, EmployeeSortKey } from '@/features/employees/services/employees';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Empty,
   EmptyDescription,
@@ -94,31 +102,11 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
     validHideableColumnIds: VALID_HIDEABLE_COLUMNS,
   });
   const [copiedId, setCopiedId] = useState<number | null>(null);
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
-  const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const [actionBanner, setActionBanner] = useState<{
     text: string;
     isError?: boolean;
   } | null>(null);
   const [busyEmployeeId, setBusyEmployeeId] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (openMenuId === null) return;
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
-        setOpenMenuId(null);
-      }
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenuId(null);
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [openMenuId]);
 
   const activeSort = sorting[0];
   const sortBy: EmployeeSortKey = (activeSort ? SORT_KEY_MAP[activeSort.id] : undefined) ?? 'id';
@@ -321,105 +309,69 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
         cell: ({ row }) => {
           const emp = row.original;
           const isBusy = busyEmployeeId === emp.id;
-          const isOpen = openMenuId === emp.id;
 
           return (
-            <div
-              className="relative flex justify-end w-full"
-              ref={isOpen ? menuContainerRef : undefined}
-            >
-              <button
-                type="button"
-                aria-label={`Actions for ${emp.name}`}
-                aria-expanded={isOpen}
-                disabled={isBusy}
-                onClick={() => setOpenMenuId(isOpen ? null : emp.id)}
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-accent disabled:opacity-50"
-              >
-                <MoreHorizontal className="size-4" />
-              </button>
+            <div className="flex justify-end w-full">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={`Actions for ${emp.name}`}
+                      disabled={isBusy}
+                    />
+                  }
+                >
+                  <MoreHorizontal className="size-4" />
+                </DropdownMenuTrigger>
 
-              {isOpen && (
-                <div className="absolute right-0 top-9 z-30 w-56 rounded-lg border border-border bg-card p-1.5 shadow-lg">
-                  <button
-                    type="button"
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuItem
                     disabled={isBusy}
-                    onClick={() => {
-                      setOpenMenuId(null);
-                      handleToggleOffsite(emp);
-                    }}
-                    className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                    onClick={() => handleToggleOffsite(emp)}
+                    className="justify-between"
                   >
                     <span className="flex items-center gap-2">
                       <MapPin className="size-4 text-muted-foreground" />
                       <span>Allow offsite</span>
                     </span>
                     {emp.allowOffsite && <Check className="size-4 text-emerald-600" />}
-                  </button>
+                  </DropdownMenuItem>
 
-                  <button
-                    type="button"
+                  <DropdownMenuItem
                     data-employee-id={emp.id}
                     data-employee-name={emp.name}
-                    onClick={() => setOpenMenuId(null)}
-                    className="enroll-face-btn flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-foreground hover:bg-muted"
+                    className="enroll-face-btn"
                   >
                     <ScanFace className="size-4 text-muted-foreground" />
                     <span>{emp.faceSampleCount > 0 ? 'Re-enroll face' : 'Enroll face'}</span>
-                  </button>
+                  </DropdownMenuItem>
 
                   {emp.faceSampleCount > 0 && (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => {
-                        setOpenMenuId(null);
-                        handleWipeFace(emp);
-                      }}
-                      className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
-                    >
+                    <DropdownMenuItem disabled={isBusy} onClick={() => handleWipeFace(emp)}>
                       <Trash2 className="size-4 text-muted-foreground" />
                       <span>Wipe face</span>
-                    </button>
+                    </DropdownMenuItem>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleCopyLink(emp);
-                      setOpenMenuId(null);
-                    }}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-foreground hover:bg-muted"
-                  >
+                  <DropdownMenuItem onClick={() => handleCopyLink(emp)}>
                     <Copy className="size-4 text-muted-foreground" />
                     <span>{copiedId === emp.id ? 'Copied!' : 'Copy check-in link'}</span>
-                  </button>
+                  </DropdownMenuItem>
 
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => {
-                      setOpenMenuId(null);
-                      handleRotateToken(emp);
-                    }}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
-                  >
+                  <DropdownMenuItem disabled={isBusy} onClick={() => handleRotateToken(emp)}>
                     <RefreshCw className="size-4 text-muted-foreground" />
                     <span>Rotate token</span>
-                  </button>
+                  </DropdownMenuItem>
 
-                  <div className="my-1 border-t border-border" />
+                  <DropdownMenuSeparator />
 
-                  <button
-                    type="button"
+                  <DropdownMenuItem
                     disabled={isBusy}
-                    onClick={() => {
-                      setOpenMenuId(null);
-                      handleToggleArchive(emp);
-                    }}
-                    className={`flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium hover:bg-muted disabled:opacity-50 ${
-                      emp.isActive ? 'text-destructive' : 'text-foreground'
-                    }`}
+                    variant={emp.isActive ? 'destructive' : 'default'}
+                    onClick={() => handleToggleArchive(emp)}
                   >
                     {emp.isActive ? (
                       <>
@@ -432,15 +384,15 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
                         <span>Restore</span>
                       </>
                     )}
-                  </button>
-                </div>
-              )}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           );
         },
       },
     ],
-    [busyEmployeeId, copiedId, openMenuId]
+    [busyEmployeeId, copiedId]
   );
 
   const table = useReactTable({

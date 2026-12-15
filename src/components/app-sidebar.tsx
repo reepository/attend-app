@@ -52,7 +52,6 @@ export function AppSidebar({
       items: [
         { title: "Scheduled Shifts", url: "/admin/shifts" },
         { title: "Shift Templates", url: "/admin/shifts/templates" },
-        { title: "Assign Shift", url: "/admin/shifts/assign" },
       ],
     },
     {

@@ -1,6 +1,7 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   keepPreviousData,
   useQuery,
@@ -17,8 +18,11 @@ import {
 } from '@tanstack/react-table';
 import { useTableStorageState } from '@/hooks/use-table-storage-state';
 import {
+  AlertCircle,
   Calendar,
+  CalendarX2,
   Check,
+  CheckCircle2,
   Clock,
   Hourglass,
   IdCard,
@@ -33,9 +37,24 @@ import type {
   AssignedShiftsResponse,
   AssignedShiftSortKey,
 } from '@/features/shifts/services/shifts-directory';
-import { Alert } from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const COLUMN_LABELS: Record<string, string> = {
@@ -91,34 +110,11 @@ function AssignedShiftsDataTableInner({
     validSortIds: VALID_SORT_IDS,
     validHideableColumnIds: VALID_HIDEABLE_COLUMNS,
   });
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
-  const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionBanner, setActionBanner] = useState<{
     text: string;
     isError?: boolean;
   } | null>(null);
-
-  useEffect(() => {
-    if (openMenuId === null) return;
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (
-        menuContainerRef.current &&
-        !menuContainerRef.current.contains(e.target as Node)
-      ) {
-        setOpenMenuId(null);
-      }
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenuId(null);
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [openMenuId]);
 
   const activeSort = sorting[0];
   const sortBy: AssignedShiftSortKey =
@@ -133,7 +129,7 @@ function AssignedShiftsDataTableInner({
     sortDir === 'desc' &&
     debouncedSearch === '';
 
-  const { data, isPending, isFetching, isError, error } = useQuery({
+  const { data, isPending, isFetching, isError, error, refetch } = useQuery({
     queryKey: [
       'assigned-shifts',
       { page, pageSize, sortBy, sortDir, search: debouncedSearch },
@@ -169,7 +165,12 @@ function AssignedShiftsDataTableInner({
     setActionBanner({
       text: `Removed ${item.shiftName} on ${item.shiftDate} for ${item.employeeName}.`,
     });
-    await qc.invalidateQueries({ queryKey: ['assigned-shifts'] });
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['assigned-shifts'] }),
+      qc.invalidateQueries({ queryKey: ['shift-stats'] }),
+      qc.invalidateQueries({ queryKey: ['today-roster'] }),
+      qc.invalidateQueries({ queryKey: ['dashboard-stats'] }),
+    ]);
   };
 
   const columns = useMemo<ColumnDef<AssignedShiftRow>[]>(
@@ -244,7 +245,7 @@ function AssignedShiftsDataTableInner({
           <div className="flex flex-wrap items-center gap-1.5 text-sm text-foreground">
             <span>{row.original.shiftHour}</span>
             {row.original.crossesMidnight && (
-              <Badge variant="info">+1d overnight</Badge>
+              <Badge variant="secondary">+1d overnight</Badge>
             )}
           </div>
         ),
@@ -264,7 +265,7 @@ function AssignedShiftsDataTableInner({
               Up to {row.original.maxOvertimeMinutes}m
             </span>
           ) : (
-            <Badge>Disabled</Badge>
+            <Badge variant="outline">Disabled</Badge>
           ),
       },
       {
@@ -280,12 +281,12 @@ function AssignedShiftsDataTableInner({
           const status = row.original.attendanceStatus;
           const variant =
             status === 'CLOCKED_OUT'
-              ? 'success'
+              ? 'default'
               : status === 'CLOCKED_IN'
-                ? 'info'
+                ? 'secondary'
                 : status === 'MISSING_CLOCK_OUT'
-                  ? 'danger'
-                  : 'default';
+                  ? 'destructive'
+                  : 'outline';
 
           return (
             <Badge variant={variant} className="capitalize">
@@ -306,46 +307,41 @@ function AssignedShiftsDataTableInner({
         cell: ({ row }) => {
           const item = row.original;
           const isBusy = busyId === item.id;
-          const isOpen = openMenuId === item.id;
 
           return (
-            <div
-              className="relative flex justify-end w-full"
-              ref={isOpen ? menuContainerRef : undefined}
-            >
-              <button
-                type="button"
-                aria-label={`Actions for ${item.employeeName}`}
-                aria-expanded={isOpen}
-                disabled={isBusy}
-                onClick={() => setOpenMenuId(isOpen ? null : item.id)}
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-accent disabled:opacity-50"
-              >
-                <MoreHorizontal className="size-4" />
-              </button>
+            <div className="flex justify-end w-full">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={`Actions for ${item.employeeName}`}
+                      disabled={isBusy}
+                    />
+                  }
+                >
+                  <MoreHorizontal className="size-4" />
+                </DropdownMenuTrigger>
 
-              {isOpen && (
-                <div className="absolute right-0 top-9 z-30 w-44 rounded-lg border border-border bg-card p-1.5 shadow-lg">
-                  <button
-                    type="button"
+                <DropdownMenuContent align="end" className="w-44">
+                  <DropdownMenuItem
                     disabled={isBusy}
-                    onClick={() => {
-                      setOpenMenuId(null);
-                      handleDeleteAssignment(item);
-                    }}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-destructive hover:bg-muted disabled:opacity-50"
+                    variant="destructive"
+                    onClick={() => handleDeleteAssignment(item)}
                   >
                     <Trash2 className="size-4" />
                     <span>Remove shift</span>
-                  </button>
-                </div>
-              )}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           );
         },
       },
     ],
-    [busyId, openMenuId]
+    [busyId]
   );
 
   const table = useReactTable({
@@ -383,24 +379,29 @@ function AssignedShiftsDataTableInner({
         searchPlaceholder="Search by employee, ID, shift, or date"
         columns={columnToggles}
         isFetching={isFetching}
+        onRefresh={() => void refetch()}
       />
 
       {actionBanner && (
         <Alert
-          variant={actionBanner.isError ? 'error' : 'success'}
+          variant={actionBanner.isError ? 'destructive' : 'default'}
           className="mb-3"
         >
-          <p>{actionBanner.text}</p>
+          {actionBanner.isError ? <AlertCircle /> : <CheckCircle2 />}
+          <AlertTitle>{actionBanner.isError ? 'Action failed' : 'Updated'}</AlertTitle>
+          <AlertDescription>{actionBanner.text}</AlertDescription>
         </Alert>
       )}
 
       {isError && (
-        <Alert variant="error" className="mb-3">
-          <p>
+        <Alert variant="destructive" className="mb-3">
+          <AlertCircle />
+          <AlertTitle>Unable to load scheduled shifts</AlertTitle>
+          <AlertDescription>
             {error instanceof Error
               ? error.message
               : 'Failed to load scheduled shifts.'}
-          </p>
+          </AlertDescription>
         </Alert>
       )}
 
@@ -450,11 +451,35 @@ function AssignedShiftsDataTableInner({
             <DataTable.Row>
               <DataTable.Data
                 colSpan={visibleColCount}
-                className="justify-center py-8 text-muted-foreground"
+                className="justify-center p-0 hover:bg-transparent"
               >
-                {debouncedSearch
-                  ? `No scheduled shifts matching "${debouncedSearch}".`
-                  : 'No shifts assigned yet. Use the form on the right to schedule employees.'}
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <CalendarX2 />
+                    </EmptyMedia>
+                    <EmptyTitle>
+                      {debouncedSearch ? 'No matching shifts' : 'No shifts scheduled yet'}
+                    </EmptyTitle>
+                    <EmptyDescription>
+                      {debouncedSearch
+                        ? `No scheduled shifts matching "${debouncedSearch}" were found.`
+                        : 'Assign a shift template to employees to populate the schedule.'}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                  {!debouncedSearch && (
+                    <EmptyContent>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        nativeButton={false}
+                        render={<Link href="/admin/shifts/assign" />}
+                      >
+                        Assign shift
+                      </Button>
+                    </EmptyContent>
+                  )}
+                </Empty>
               </DataTable.Data>
             </DataTable.Row>
           ) : (

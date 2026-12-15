@@ -1,9 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { asc } from 'drizzle-orm';
 import { AdminsClient } from '@/features/auth';
-import { db } from '@/db';
-import { adminTable } from '@/db/schema';
 import { getCurrentAdmin } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
@@ -18,18 +15,5 @@ export default async function AdminAccountsPage() {
     redirect('/admin');
   }
 
-  const admins = await db
-    .select({
-      id: adminTable.id,
-      name: adminTable.name,
-      email: adminTable.email,
-      role: adminTable.role,
-      isActive: adminTable.isActive,
-      sessionVersion: adminTable.sessionVersion,
-    })
-    .from(adminTable)
-    .orderBy(asc(adminTable.id));
-
-  return <AdminsClient admins={admins} currentAdminId={currentAdmin.id} />;
+  return <AdminsClient />;
 }
-

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import {
   keepPreviousData,
   useQuery,
@@ -16,9 +16,11 @@ import {
 } from '@tanstack/react-table';
 import { useTableStorageState } from '@/hooks/use-table-storage-state';
 import {
+  AlertCircle,
   Archive,
   ArchiveRestore,
   Check,
+  CheckCircle2,
   Clock,
   Hourglass,
   MoreHorizontal,
@@ -30,9 +32,23 @@ import type {
   ShiftTemplatesResponse,
   ShiftTemplateSortKey,
 } from '@/features/shifts/services/shifts-directory';
-import { Alert } from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const COLUMN_LABELS: Record<string, string> = {
@@ -80,34 +96,11 @@ function ShiftTemplatesDataTableInner({
     validSortIds: VALID_SORT_IDS,
     validHideableColumnIds: VALID_HIDEABLE_COLUMNS,
   });
-  const [openMenuId, setOpenMenuId] = useState<number | null>(null);
-  const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionBanner, setActionBanner] = useState<{
     text: string;
     isError?: boolean;
   } | null>(null);
-
-  useEffect(() => {
-    if (openMenuId === null) return;
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (
-        menuContainerRef.current &&
-        !menuContainerRef.current.contains(e.target as Node)
-      ) {
-        setOpenMenuId(null);
-      }
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenuId(null);
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [openMenuId]);
 
   const activeSort = sorting[0];
   const sortBy: ShiftTemplateSortKey =
@@ -122,7 +115,7 @@ function ShiftTemplatesDataTableInner({
     sortDir === 'asc' &&
     debouncedSearch === '';
 
-  const { data, isPending, isFetching, isError, error } = useQuery({
+  const { data, isPending, isFetching, isError, error, refetch } = useQuery({
     queryKey: [
       'shift-templates',
       { page, pageSize, sortBy, sortDir, search: debouncedSearch },
@@ -158,7 +151,10 @@ function ShiftTemplatesDataTableInner({
     setActionBanner({
       text: `${shift.isArchived ? 'Restored' : 'Archived'} shift template "${shift.name}".`,
     });
-    await qc.invalidateQueries({ queryKey: ['shift-templates'] });
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['shift-templates'] }),
+      qc.invalidateQueries({ queryKey: ['shift-stats'] }),
+    ]);
   };
 
   const columns = useMemo<ColumnDef<ShiftTemplateRow>[]>(
@@ -190,7 +186,7 @@ function ShiftTemplatesDataTableInner({
           <div className="flex flex-wrap items-center gap-1.5 text-sm text-foreground">
             <span>{row.original.hours}</span>
             {row.original.crossesMidnight && (
-              <Badge variant="info">Crosses midnight</Badge>
+              <Badge variant="secondary">Crosses midnight</Badge>
             )}
           </div>
         ),
@@ -221,9 +217,11 @@ function ShiftTemplatesDataTableInner({
         ),
         cell: ({ row }) =>
           !row.original.isArchived ? (
-            <Badge variant="success">Active</Badge>
+            <Badge variant="default">Active</Badge>
           ) : (
-            <Badge className="text-muted-foreground">Archived</Badge>
+            <Badge variant="outline" className="text-muted-foreground">
+              Archived
+            </Badge>
           ),
       },
       {
@@ -238,35 +236,26 @@ function ShiftTemplatesDataTableInner({
         cell: ({ row }) => {
           const shift = row.original;
           const isBusy = busyId === shift.id;
-          const isOpen = openMenuId === shift.id;
 
           return (
-            <div
-              className="relative flex justify-end w-full"
-              ref={isOpen ? menuContainerRef : undefined}
-            >
-              <button
-                type="button"
-                aria-label={`Actions for ${shift.name}`}
-                aria-expanded={isOpen}
-                disabled={isBusy}
-                onClick={() => setOpenMenuId(isOpen ? null : shift.id)}
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-accent disabled:opacity-50"
-              >
-                <MoreHorizontal className="size-4" />
-              </button>
+            <div className="flex justify-end w-full">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={`Actions for ${shift.name}`}
+                      disabled={isBusy}
+                    />
+                  }
+                >
+                  <MoreHorizontal className="size-4" />
+                </DropdownMenuTrigger>
 
-              {isOpen && (
-                <div className="absolute right-0 top-9 z-30 w-40 rounded-lg border border-border bg-card p-1.5 shadow-lg">
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => {
-                      setOpenMenuId(null);
-                      handleToggleArchive(shift);
-                    }}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50"
-                  >
+                <DropdownMenuContent align="end" className="w-40">
+                  <DropdownMenuItem disabled={isBusy} onClick={() => handleToggleArchive(shift)}>
                     {!shift.isArchived ? (
                       <>
                         <Archive className="size-4 text-muted-foreground" />
@@ -278,15 +267,15 @@ function ShiftTemplatesDataTableInner({
                         <span>Restore</span>
                       </>
                     )}
-                  </button>
-                </div>
-              )}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           );
         },
       },
     ],
-    [busyId, openMenuId]
+    [busyId]
   );
 
   const table = useReactTable({
@@ -324,24 +313,29 @@ function ShiftTemplatesDataTableInner({
         searchPlaceholder="Search shift template by name"
         columns={columnToggles}
         isFetching={isFetching}
+        onRefresh={() => void refetch()}
       />
 
       {actionBanner && (
         <Alert
-          variant={actionBanner.isError ? 'error' : 'success'}
+          variant={actionBanner.isError ? 'destructive' : 'default'}
           className="mb-3"
         >
-          <p>{actionBanner.text}</p>
+          {actionBanner.isError ? <AlertCircle /> : <CheckCircle2 />}
+          <AlertTitle>{actionBanner.isError ? 'Action failed' : 'Updated'}</AlertTitle>
+          <AlertDescription>{actionBanner.text}</AlertDescription>
         </Alert>
       )}
 
       {isError && (
-        <Alert variant="error" className="mb-3">
-          <p>
+        <Alert variant="destructive" className="mb-3">
+          <AlertCircle />
+          <AlertTitle>Unable to load shift templates</AlertTitle>
+          <AlertDescription>
             {error instanceof Error
               ? error.message
               : 'Failed to load shift templates.'}
-          </p>
+          </AlertDescription>
         </Alert>
       )}
 
@@ -391,11 +385,25 @@ function ShiftTemplatesDataTableInner({
             <DataTable.Row>
               <DataTable.Data
                 colSpan={visibleColCount}
-                className="justify-center py-8 text-muted-foreground"
+                className="justify-center p-0 hover:bg-transparent"
               >
-                {debouncedSearch
-                  ? `No shift templates matching "${debouncedSearch}".`
-                  : 'No shift templates created yet.'}
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <Hourglass />
+                    </EmptyMedia>
+                    <EmptyTitle>
+                      {debouncedSearch
+                        ? 'No matching shift templates'
+                        : 'No shift templates created yet'}
+                    </EmptyTitle>
+                    <EmptyDescription>
+                      {debouncedSearch
+                        ? `No shift templates matching "${debouncedSearch}" were found.`
+                        : 'Click "New shift template" above to define your first shift schedule.'}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
               </DataTable.Data>
             </DataTable.Row>
           ) : (
