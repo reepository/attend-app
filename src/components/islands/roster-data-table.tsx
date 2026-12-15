@@ -13,7 +13,7 @@ import {
 } from '@tanstack/react-table';
 import { ArrowLeftRight, Check, Clock, Hourglass, IdCard, Target, Users } from 'lucide-react';
 import type { RosterResponse, RosterRow, RosterSortKey } from '@/lib/roster';
-import { DataTable, type DataTableColumnToggle } from './data-table';
+import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';

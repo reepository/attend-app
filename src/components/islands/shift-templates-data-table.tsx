@@ -32,7 +32,7 @@ import type {
 } from '@/lib/shifts-directory';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { DataTable, type DataTableColumnToggle } from './data-table';
+import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const COLUMN_LABELS: Record<string, string> = {

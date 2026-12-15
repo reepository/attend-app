@@ -8,10 +8,12 @@ import { Sidebar, type SidebarAdminInfo } from './sidebar';
 export function AdminShell({
   admin,
   initialCollapsed,
+  logoutSlot,
   children,
 }: {
   admin: SidebarAdminInfo;
   initialCollapsed: boolean;
+  logoutSlot?: ReactNode;
   children: ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -60,7 +62,7 @@ export function AdminShell({
 
   return (
     <div className="h-dvh max-h-dvh flex bg-muted overflow-hidden">
-      <Sidebar admin={admin} initialCollapsed={initialCollapsed} />
+      <Sidebar admin={admin} initialCollapsed={initialCollapsed} logoutSlot={logoutSlot} />
 
       <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-background">
         <Appbar />

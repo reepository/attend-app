@@ -1,8 +1,11 @@
 "use client"
 
+import type { ReactNode } from "react"
+import Link from "next/link"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import { buttonVariants } from "@/components/ui/button"
 
 function Tabs({
   className,
@@ -78,4 +81,34 @@ function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   )
 }
 
-export { Tabs, TabsList, TabsTrigger, TabsContent, tabsListVariants }
+function TabItem({
+  href,
+  active = false,
+  className,
+  children,
+}: {
+  href: string
+  active?: boolean
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        buttonVariants({
+          variant: active ? "default" : "ghost",
+          size: "sm",
+        }),
+        "rounded-md",
+        !active && "text-muted-foreground hover:text-foreground",
+        className
+      )}
+    >
+      {children}
+    </Link>
+  )
+}
+
+export { Tabs, TabsList, TabsTrigger, TabsContent, TabItem, tabsListVariants }

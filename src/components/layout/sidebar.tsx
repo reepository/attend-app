@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -17,7 +17,6 @@ import {
 import logoBlack from '@/assets/logo-black.png';
 import { cn } from '@/lib/utils';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { LogoutButton } from './logout-button';
 
 type Nav = { label: string; to: string; icon: LucideIcon; superAdminOnly?: boolean };
 
@@ -56,9 +55,11 @@ export interface SidebarAdminInfo {
 export function Sidebar({
   admin,
   initialCollapsed,
+  logoutSlot,
 }: {
   admin: SidebarAdminInfo;
   initialCollapsed: boolean;
+  logoutSlot?: ReactNode;
 }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -178,7 +179,7 @@ export function Sidebar({
           </div>
 
           <div className="group-data-[collapsed=true]:opacity-0 group-data-[collapsed=true]:blur-md group-data-[collapsed=true]:pointer-events-none transition-all duration-150 ease-out absolute top-3 right-3">
-            <LogoutButton />
+            {logoutSlot}
           </div>
         </div>
       </footer>

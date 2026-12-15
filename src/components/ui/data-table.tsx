@@ -15,7 +15,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Popover } from '@/components/ui/popover';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 type DataTableProps = ComponentPropsWithoutRef<'table'>;
 type DataTableHeaderProps = ComponentPropsWithoutRef<'thead'>;
@@ -207,12 +207,16 @@ export function DataTableToolbar({
 
         {columns.length > 0 && (
           <Popover>
-            <Popover.Trigger variant="outline" radius="lg" className="h-9 px-3 gap-1.5">
+            <PopoverTrigger
+              render={
+                <Button variant="outline" className="h-9 rounded-lg px-3 gap-1.5" />
+              }
+            >
               <Columns3 className="size-4 text-muted-foreground" />
               <span>Columns</span>
-            </Popover.Trigger>
+            </PopoverTrigger>
 
-            <Popover.Content align="end" className="w-48">
+            <PopoverContent align="end" className="w-48">
               <div className="px-2 py-1 text-xs font-medium text-muted-foreground">
                 Toggle columns
               </div>
@@ -234,7 +238,7 @@ export function DataTableToolbar({
                   <span className="truncate">{col.label}</span>
                 </label>
               ))}
-            </Popover.Content>
+            </PopoverContent>
           </Popover>
         )}
       </div>
