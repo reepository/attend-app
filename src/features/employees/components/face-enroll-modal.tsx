@@ -3,23 +3,46 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type Human from '@vladmandic/human';
+import {
+  AlertCircle,
+  Camera,
+  Check,
+  CheckCircle2,
+  Loader2,
+  RotateCcw,
+  Save,
+  ScanFace,
+  ShieldCheck,
+} from 'lucide-react';
 import { enrollEmployeeFace } from '@/features/employees/actions/employees';
 import { loadHumanConstructor } from '@/lib/load-human';
+import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
+import { Banner, BannerDescription, BannerTitle } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
-const SAMPLE_STEPS = ['front', 'left', 'right'] as const;
-const STEP_PROMPTS: Record<(typeof SAMPLE_STEPS)[number], string> = {
-  front: 'Step 1/3: Look straight at the camera, then click Capture.',
-  left: 'Step 2/3: Turn head slightly LEFT, then click Capture.',
-  right: 'Step 3/3: Turn head slightly RIGHT, then click Capture.',
-};
+const SAMPLE_STEPS = [
+  { key: 'front', label: 'Front', prompt: 'Look straight at the camera, then click Capture.' },
+  { key: 'left', label: 'Slight left', prompt: 'Turn head slightly LEFT, then click Capture.' },
+  { key: 'right', label: 'Slight right', prompt: 'Turn head slightly RIGHT, then click Capture.' },
+] as const;
 
 export function FaceEnrollModal() {
   const qc = useQueryClient();
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const humanRef = useRef<Human | null>(null);
 
+  const [open, setOpen] = useState(false);
   const [activeEmployee, setActiveEmployee] = useState<{ id: number; name: string } | null>(null);
   const [consent, setConsent] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
@@ -27,7 +50,6 @@ export function FaceEnrollModal() {
   const [capturing, setCapturing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [samples, setSamples] = useState<{ label: string; vector: number[] }[]>([]);
-  const [prompt, setPrompt] = useState('Click "Start Camera" to begin.');
   const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
 
   const stopCamera = () => {
@@ -69,7 +91,7 @@ export function FaceEnrollModal() {
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
-      const btn = target?.closest('.enroll-face-btn') as HTMLButtonElement | null;
+      const btn = target?.closest('.enroll-face-btn') as HTMLElement | null;
       if (!btn) return;
 
       const empId = Number(btn.getAttribute('data-employee-id'));
@@ -80,8 +102,7 @@ export function FaceEnrollModal() {
       setSamples([]);
       setConsent(false);
       setBanner(null);
-      setPrompt('Click "Start Camera" to begin.');
-      dialogRef.current?.showModal();
+      setOpen(true);
     };
 
     document.addEventListener('click', handleClick);
@@ -91,15 +112,19 @@ export function FaceEnrollModal() {
     };
   }, []);
 
-  const handleClose = () => {
-    stopCamera();
-    dialogRef.current?.close();
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      stopCamera();
+      setSaving(false);
+      setStartingCamera(false);
+      setCapturing(false);
+    }
+    setOpen(nextOpen);
   };
 
   const handleStartCamera = async () => {
     setBanner(null);
     setStartingCamera(true);
-    setPrompt('Loading face model & starting camera...');
 
     try {
       const [, stream] = await Promise.all([
@@ -116,7 +141,6 @@ export function FaceEnrollModal() {
         await videoRef.current.play();
       }
       setCameraReady(true);
-      setPrompt(STEP_PROMPTS[SAMPLE_STEPS[0]]);
     } catch (err) {
       setBanner({
         text: err instanceof Error ? err.message : 'Unable to start camera or load face model.',
@@ -161,18 +185,13 @@ export function FaceEnrollModal() {
         return;
       }
 
-      const stepLabel = SAMPLE_STEPS[samples.length];
-      const nextSamples = [
-        ...samples,
-        { label: stepLabel, vector: Array.from(face.embedding) },
-      ];
-      setSamples(nextSamples);
+      const currentStep = SAMPLE_STEPS[samples.length];
+      if (!currentStep) return;
 
-      if (nextSamples.length < SAMPLE_STEPS.length) {
-        setPrompt(STEP_PROMPTS[SAMPLE_STEPS[nextSamples.length]]);
-      } else {
-        setPrompt('All 3 samples captured! Ready to save.');
-      }
+      setSamples((prev) => [
+        ...prev,
+        { label: currentStep.key, vector: Array.from(face.embedding!) },
+      ]);
     } catch (err) {
       setBanner({
         text: err instanceof Error ? err.message : 'Face capture failed.',
@@ -183,8 +202,13 @@ export function FaceEnrollModal() {
     }
   };
 
+  const handleResetSamples = () => {
+    setSamples([]);
+    setBanner(null);
+  };
+
   const handleSave = async () => {
-    if (!activeEmployee || samples.length < 3 || !consent) return;
+    if (!activeEmployee || samples.length < SAMPLE_STEPS.length || !consent) return;
     setSaving(true);
     setBanner(null);
 
@@ -210,8 +234,7 @@ export function FaceEnrollModal() {
         qc.invalidateQueries({ queryKey: ['employee-stats'] }),
       ]);
       setTimeout(() => {
-        setSaving(false);
-        handleClose();
+        handleOpenChange(false);
       }, 700);
     } catch (err) {
       setBanner({
@@ -222,102 +245,223 @@ export function FaceEnrollModal() {
     }
   };
 
+  const allCaptured = samples.length >= SAMPLE_STEPS.length;
+  const activeStep = SAMPLE_STEPS[samples.length];
+
+  const livePrompt = startingCamera
+    ? 'Loading face model & starting camera...'
+    : !cameraReady
+      ? 'Start camera to begin face capture.'
+      : allCaptured
+        ? 'All 3 angles captured. Confirm consent and save.'
+        : `Step ${samples.length + 1}/3: ${activeStep.prompt}`;
+
   return (
-    <dialog
-      ref={dialogRef}
-      onClose={stopCamera}
-      className="m-auto w-full max-w-xl rounded-2xl border border-border bg-card p-0 text-foreground shadow-xl backdrop:bg-black/60"
-    >
-      <div className="p-6 space-y-4">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-semibold">Biometric Face Enrollment</h2>
-            <p className="text-sm text-muted-foreground">
-              {activeEmployee
-                ? `Enrolling ${activeEmployee.name} — capture 3 face angles`
-                : 'Capture 3 face angles (Front, Slight Left, Slight Right)'}
-            </p>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Biometric face enrollment</DialogTitle>
+          <DialogDescription>
+            {activeEmployee
+              ? `Enrolling face data of ${activeEmployee.name}`
+              : 'Capture 3 face angles (Front, Slight Left, Slight Right).'}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {/* 3-Step Horizontal Connected Stepper */}
+          <ol aria-label="Enrollment steps" className="flex items-center w-full">
+            {SAMPLE_STEPS.map((step, idx) => {
+              const isDone = idx < samples.length;
+              const isCurrent = idx === samples.length && cameraReady;
+              const isLast = idx === SAMPLE_STEPS.length - 1;
+
+              return (
+                <li key={step.key} className={cn('flex items-center', !isLast && 'flex-1')}>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={cn(
+                        'flex size-6 items-center justify-center rounded-full border text-xs font-medium tabular-nums transition-colors',
+                        isDone
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : isCurrent
+                            ? 'border-primary bg-background text-foreground ring-2 ring-primary/20'
+                            : 'border-border bg-muted/50 text-muted-foreground'
+                      )}
+                    >
+                      {isDone ? <Check className="size-3.5" /> : idx + 1}
+                    </span>
+                    <span
+                      className={cn(
+                        'text-xs font-medium transition-colors',
+                        isDone || isCurrent ? 'text-foreground' : 'text-muted-foreground'
+                      )}
+                    >
+                      {step.label}
+                    </span>
+                  </div>
+
+                  {!isLast && (
+                    <div
+                      aria-hidden="true"
+                      className={cn(
+                        'mx-3 h-px flex-1 transition-colors',
+                        isDone ? 'bg-primary' : 'bg-border'
+                      )}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+
+          {/* Camera Viewport */}
+          <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-border bg-muted/40">
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className={cn(
+                'h-full w-full object-cover -scale-x-100 transition-opacity duration-200',
+                cameraReady ? 'opacity-100' : 'opacity-0'
+              )}
+            />
+
+            {/* Idle / Loading Overlay */}
+            {!cameraReady && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-6 text-center">
+                <div className="flex size-12 items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-xs">
+                  {startingCamera ? (
+                    <Loader2 className="size-5 animate-spin" />
+                  ) : (
+                    <Camera className="size-5" />
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-foreground">
+                    {startingCamera ? 'Initializing camera & model…' : 'Camera preview is off'}
+                  </p>
+                  <p className="max-w-xs text-xs text-muted-foreground">
+                    {startingCamera
+                      ? 'This may take a few seconds the first time the biometric model loads.'
+                      : 'Click "Start camera" below and ensure good front lighting.'}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Face Framing Guide when camera is live */}
+            {cameraReady && !allCaptured && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="h-48 w-36 rounded-full border-2 border-dashed border-white/60 shadow-[0_0_0_9999px_rgba(0,0,0,0.22)]" />
+              </div>
+            )}
+
+            {/* Live Prompt Pill */}
+            <div className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-2 rounded-lg bg-black/75 px-3 py-2 text-xs text-white backdrop-blur-xs">
+              <span className="truncate">{livePrompt}</span>
+              <Badge variant="secondary" className="shrink-0 tabular-nums">
+                {samples.length} / {SAMPLE_STEPS.length}
+              </Badge>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            className="rounded-md px-2 py-1 text-sm text-muted-foreground hover:bg-muted cursor-pointer"
+
+          {/* Biometric Consent Box */}
+          <label
+            htmlFor="enrollConsentCheckbox"
+            className={cn(
+              'flex items-start gap-2.5 rounded-lg border p-3 text-xs leading-relaxed cursor-pointer select-none transition-colors',
+              consent
+                ? 'border-primary/40 bg-primary/5 text-foreground'
+                : 'border-border bg-muted/30 text-muted-foreground hover:text-foreground'
+            )}
           >
-            ✕
-          </button>
-        </div>
-
-        <label className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/50 p-3 text-xs text-foreground cursor-pointer">
-          <input
-            type="checkbox"
-            checked={consent}
-            onChange={(e) => setConsent(e.target.checked)}
-            className="mt-0.5 size-4 rounded border-input"
-          />
-          <span>
-            I confirm the employee has given explicit consent to store encrypted facial embeddings
-            (AES-256-GCM) for attendance verification. Raw photos are never uploaded or saved.
-          </span>
-        </label>
-
-        <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-slate-950 flex items-center justify-center">
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            muted
-            className="h-full w-full object-cover -scale-x-100"
-          />
-          <div className="absolute inset-x-3 bottom-3 rounded-lg bg-black/70 px-3 py-2 text-xs text-white flex items-center justify-between">
-            <span>{prompt}</span>
-            <span className="font-semibold text-indigo-300">
-              {samples.length} / {SAMPLE_STEPS.length}
+            <Checkbox
+              id="enrollConsentCheckbox"
+              checked={consent}
+              onCheckedChange={(checked) => setConsent(checked === true)}
+              className="mt-0.5"
+            />
+            <span className="flex-1">
+              I confirm the employee has given explicit consent to store encrypted facial embeddings
+              (AES-256-GCM) for attendance verification. Raw photos are never uploaded or saved.
             </span>
-          </div>
+          </label>
+
+          {/* Status Banner */}
+          {banner && (
+            <Banner
+              variant={banner.isError ? 'destructive' : 'default'}
+              onClose={() => setBanner(null)}
+            >
+              {banner.isError ? <AlertCircle /> : <CheckCircle2 />}
+              <BannerTitle>{banner.isError ? 'Enrollment issue' : 'Success'}</BannerTitle>
+              <BannerDescription>{banner.text}</BannerDescription>
+            </Banner>
+          )}
         </div>
 
-        {banner && (
-          <div
-            className={
-              banner.isError
-                ? 'rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700'
-                : 'rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700'
-            }
-          >
-            {banner.text}
-          </div>
-        )}
+        <DialogFooter className="sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            {!cameraReady ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={startingCamera}
+                onClick={handleStartCamera}
+              >
+                {startingCamera ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Camera className="size-4" />
+                )}
+                <span>{startingCamera ? 'Starting…' : 'Start camera'}</span>
+              </Button>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant={allCaptured ? 'outline' : 'default'}
+                  disabled={capturing || allCaptured}
+                  onClick={handleCapture}
+                >
+                  {capturing ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <ScanFace className="size-4" />
+                  )}
+                  <span>
+                    {capturing
+                      ? 'Capturing…'
+                      : allCaptured
+                        ? 'Captured 3 / 3'
+                        : `Capture ${activeStep.label}`}
+                  </span>
+                </Button>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={startingCamera}
-              onClick={handleStartCamera}
-              className="cursor-pointer rounded-lg border border-input bg-background px-3.5 py-2 text-sm font-medium hover:bg-accent disabled:opacity-50"
-            >
-              Start Camera
-            </button>
-            <button
-              type="button"
-              disabled={!cameraReady || capturing || samples.length >= SAMPLE_STEPS.length}
-              onClick={handleCapture}
-              className="cursor-pointer rounded-lg bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Capture Sample
-            </button>
+                {samples.length > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={capturing || saving}
+                    onClick={handleResetSamples}
+                  >
+                    <RotateCcw className="size-3.5" />
+                    <span>Retake</span>
+                  </Button>
+                )}
+              </>
+            )}
           </div>
 
-          <button
-            type="button"
-            disabled={samples.length < SAMPLE_STEPS.length || !consent || saving}
-            onClick={handleSave}
-            className="cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {saving ? 'Encrypting & Saving...' : 'Save Encrypted Face Data'}
-          </button>
-        </div>
-      </div>
-    </dialog>
+          <Button type="button" disabled={!allCaptured || !consent || saving} onClick={handleSave}>
+            {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+            <span>{saving ? 'Encrypting & saving…' : 'Save face data'}</span>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
