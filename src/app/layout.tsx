@@ -8,9 +8,9 @@ import { cn } from '@/lib/utils';
 import { QueryProvider } from '@/components/providers/query-provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
-const geistHeading = Geist({ subsets: ['latin'], variable: '--font-heading' });
+const geistHeading = Geist({subsets:['latin'],variable:'--font-heading'});
 
-const manrope = Manrope({ subsets: ['latin'], variable: '--font-sans' });
+const manrope = Manrope({subsets:['latin'],variable:'--font-sans'});
 
 export const metadata: Metadata = {
   title: {
@@ -35,11 +35,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html
       lang="en"
       className={cn(
-        isDarkTheme ? 'scroll-smooth dark' : 'scroll-smooth',
-        'font-sans',
-        manrope.variable,
-        geistHeading.variable
-      )}
+              isDarkTheme ? 'scroll-smooth dark' : 'scroll-smooth',
+              'font-sans'
+            , "font-sans", manrope.variable, geistHeading.variable)}
     >
       <body>
         <a
