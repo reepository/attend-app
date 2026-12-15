@@ -1,29 +1,41 @@
 'use client';
 
-import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Suspense, useMemo, useState } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  flexRender,
+  getCoreRowModel,
+  useReactTable,
+  type ColumnDef,
+} from '@tanstack/react-table';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
-  RefreshCw,
+  KeyRound,
+  LogOut,
+  Mail,
+  MoreHorizontal,
+  Settings2,
   Shield,
-  ShieldAlert,
   ShieldCheck,
+  ShieldOff,
   Users,
 } from 'lucide-react';
 import { revokeAdminSession } from '@/features/auth/actions/auth';
+import { useTableStorageState } from '@/hooks/use-table-storage-state';
 import { fetchApiJson } from '@/lib/api-client';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
 import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Empty,
   EmptyDescription,
@@ -32,7 +44,8 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
-import { CreateAdminDialog } from './create-admin-dialog';
+
+type AdminSortKey = 'id' | 'name' | 'email' | 'role' | 'isActive' | 'sessionVersion';
 
 export interface AdminAccountRow {
   id: number;
@@ -45,54 +58,89 @@ export interface AdminAccountRow {
 
 interface AdminsResponse {
   currentAdminId: number;
-  admins: AdminAccountRow[];
-  stats: {
-    totalCount: number;
-    activeCount: number;
-    superAdminCount: number;
-    disabledCount: number;
-  };
+  rows: AdminAccountRow[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
 }
 
-export function AdminsClient() {
-  const qc = useQueryClient();
-  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
-  const [busyId, setBusyId] = useState<number | null>(null);
+const COLUMN_LABELS: Record<string, string> = {
+  name: 'Admin',
+  email: 'Email',
+  role: 'Role',
+  isActive: 'Status',
+  sessionVersion: 'Session Ver.',
+  actions: 'Actions',
+};
 
-  const { data, isPending, isFetching, isError, error, refetch } = useQuery({
-    queryKey: ['admins-directory'],
-    queryFn: ({ signal }) => fetchApiJson<AdminsResponse>('/api/admins', undefined, signal),
+const SORT_KEY_MAP: Record<string, AdminSortKey> = {
+  name: 'name',
+  email: 'email',
+  role: 'role',
+  isActive: 'isActive',
+  sessionVersion: 'sessionVersion',
+};
+
+const VALID_SORT_IDS = Object.keys(SORT_KEY_MAP);
+const VALID_HIDEABLE_COLUMNS = Object.keys(COLUMN_LABELS).filter(
+  (id) => id !== 'name' && id !== 'actions'
+);
+
+function AdminsDataTableInner() {
+  const qc = useQueryClient();
+  const {
+    page,
+    pageSize,
+    sorting,
+    columnVisibility,
+    searchInput,
+    debouncedSearch,
+    setSearchInput,
+    setPage,
+    setPageSize,
+    onSortingChange,
+    onColumnVisibilityChange,
+  } = useTableStorageState({
+    storageKey: 'attendance-app:table:admins',
+    defaultPage: 1,
+    defaultPageSize: 10,
+    validSortIds: VALID_SORT_IDS,
+    validHideableColumnIds: VALID_HIDEABLE_COLUMNS,
   });
 
-  const admins = data?.admins ?? [];
-  const currentAdminId = data?.currentAdminId ?? -1;
+  const [actionBanner, setActionBanner] = useState<{ text: string; isError?: boolean } | null>(
+    null
+  );
+  const [busyId, setBusyId] = useState<number | null>(null);
 
-  const stats = [
-    {
-      label: 'Total admins',
-      value: data?.stats.totalCount ?? 0,
-      icon: Users,
-    },
-    {
-      label: 'Active accounts',
-      value: data?.stats.activeCount ?? 0,
-      icon: ShieldCheck,
-    },
-    {
-      label: 'Super admins',
-      value: data?.stats.superAdminCount ?? 0,
-      icon: Shield,
-    },
-    {
-      label: 'Disabled accounts',
-      value: data?.stats.disabledCount ?? 0,
-      icon: ShieldAlert,
-    },
-  ];
+  const activeSort = sorting[0];
+  const sortBy: AdminSortKey = (activeSort ? SORT_KEY_MAP[activeSort.id] : undefined) ?? 'id';
+  const sortDir: 'asc' | 'desc' = activeSort?.desc ? 'desc' : 'asc';
+
+  const { data, isPending, isFetching, isError, error, refetch } = useQuery({
+    queryKey: ['admins-directory', { page, pageSize, sortBy, sortDir, search: debouncedSearch }],
+    queryFn: ({ signal }) =>
+      fetchApiJson<AdminsResponse>(
+        '/api/admins',
+        { page, pageSize, sortBy, sortDir, search: debouncedSearch },
+        signal
+      ),
+    placeholderData: keepPreviousData,
+  });
+
+  const directoryData: AdminsResponse = data ?? {
+    currentAdminId: -1,
+    rows: [],
+    page,
+    pageSize,
+    totalCount: 0,
+    totalPages: 1,
+  };
 
   const handleRevoke = async (admin: AdminAccountRow, isActive?: boolean) => {
     setBusyId(admin.id);
-    setBanner(null);
+    setActionBanner(null);
 
     const fd = new FormData();
     fd.set('targetAdminId', String(admin.id));
@@ -104,11 +152,11 @@ export function AdminsClient() {
     setBusyId(null);
 
     if (actionError) {
-      setBanner({ text: actionError.message, isError: true });
+      setActionBanner({ text: actionError.message, isError: true });
       return;
     }
 
-    setBanner({
+    setActionBanner({
       text:
         isActive === undefined
           ? `Revoked all active sessions for ${admin.name}.`
@@ -117,190 +165,308 @@ export function AdminsClient() {
             : `Disabled admin account for ${admin.name}.`,
       isError: false,
     });
-    await qc.invalidateQueries({ queryKey: ['admins-directory'] });
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['admins-directory'] }),
+      qc.invalidateQueries({ queryKey: ['admins-stats'] }),
+    ]);
   };
 
-  return (
-    <div className="flex flex-col gap-5 p-5">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
+  const columns = useMemo<ColumnDef<AdminAccountRow>[]>(
+    () => [
+      {
+        id: 'name',
+        accessorKey: 'name',
+        enableHiding: false,
+        header: () => (
+          <>
+            <Users className="size-4 shrink-0" />
+            <span>Admin</span>
+          </>
+        ),
+        cell: ({ row }) => {
+          const isSelf = row.original.id === directoryData.currentAdminId;
           return (
-            <Card key={stat.label}>
-              <CardHeader>
-                <CardDescription>{stat.label}</CardDescription>
-                {isPending ? (
-                  <Skeleton className="h-9 w-14" />
-                ) : (
-                  <CardTitle className="text-3xl font-semibold tabular-nums">
-                    {stat.value}
-                  </CardTitle>
-                )}
-                <CardAction>
-                  <Icon className="size-4 text-muted-foreground" />
-                </CardAction>
-              </CardHeader>
-            </Card>
+            <div className="flex items-center gap-2 text-foreground">
+              <span>{row.original.name}</span>
+              {isSelf && <Badge variant="secondary">You</Badge>}
+            </div>
           );
-        })}
-      </div>
+        },
+      },
+      {
+        id: 'email',
+        accessorKey: 'email',
+        header: () => (
+          <>
+            <Mail className="size-4 shrink-0" />
+            <span>Email</span>
+          </>
+        ),
+        cell: ({ row }) => (
+          <span className="text-sm text-muted-foreground">{row.original.email}</span>
+        ),
+      },
+      {
+        id: 'role',
+        accessorKey: 'role',
+        header: () => (
+          <>
+            <Shield className="size-4 shrink-0" />
+            <span>Role</span>
+          </>
+        ),
+        cell: ({ row }) => (
+          <Badge variant={row.original.role === 'SUPER_ADMIN' ? 'default' : 'outline'}>
+            {row.original.role}
+          </Badge>
+        ),
+      },
+      {
+        id: 'isActive',
+        accessorKey: 'isActive',
+        header: () => (
+          <>
+            <Check className="size-4 shrink-0" />
+            <span>Status</span>
+          </>
+        ),
+        cell: ({ row }) =>
+          row.original.isActive ? (
+            <Badge variant="default">Active</Badge>
+          ) : (
+            <Badge variant="destructive">Disabled</Badge>
+          ),
+      },
+      {
+        id: 'sessionVersion',
+        accessorKey: 'sessionVersion',
+        header: () => (
+          <>
+            <KeyRound className="size-4 shrink-0" />
+            <span>Session Ver.</span>
+          </>
+        ),
+        cell: ({ row }) => (
+          <span className="text-sm text-muted-foreground tabular-nums">
+            v{row.original.sessionVersion}
+          </span>
+        ),
+      },
+      {
+        id: 'actions',
+        enableSorting: false,
+        header: () => (
+          <>
+            <Settings2 className="size-4 shrink-0" />
+            <span>Actions</span>
+          </>
+        ),
+        cell: ({ row }) => {
+          const admin = row.original;
+          const isSelf = admin.id === directoryData.currentAdminId;
+          const isBusy = busyId === admin.id;
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Administrator accounts</CardTitle>
-          <CardDescription>
-            Revoking sessions increments the account&apos;s session version and immediately logs out
-            all active devices.
-          </CardDescription>
-          <CardAction className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              aria-label="Refresh admins"
-              disabled={isFetching}
-              onClick={() => void refetch()}
-            >
-              <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />
-            </Button>
-            <CreateAdminDialog />
-          </CardAction>
-        </CardHeader>
+          return (
+            <div className="flex justify-end w-full">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={`Actions for ${admin.name}`}
+                      disabled={isBusy}
+                    />
+                  }
+                >
+                  <MoreHorizontal className="size-4" />
+                </DropdownMenuTrigger>
 
-        <CardContent className="space-y-4">
-          {banner && (
-            <Alert variant={banner.isError ? 'destructive' : 'default'}>
-              {banner.isError ? <AlertCircle /> : <CheckCircle2 />}
-              <AlertTitle>{banner.isError ? 'Action failed' : 'Updated'}</AlertTitle>
-              <AlertDescription>{banner.text}</AlertDescription>
-            </Alert>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem disabled={isBusy} onClick={() => handleRevoke(admin)}>
+                    <LogOut className="size-4 text-muted-foreground" />
+                    <span>Revoke sessions</span>
+                  </DropdownMenuItem>
+
+                  {!isSelf && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        disabled={isBusy}
+                        variant={admin.isActive ? 'destructive' : 'default'}
+                        onClick={() => handleRevoke(admin, !admin.isActive)}
+                      >
+                        {admin.isActive ? (
+                          <>
+                            <ShieldOff className="size-4" />
+                            <span>Disable account</span>
+                          </>
+                        ) : (
+                          <>
+                            <ShieldCheck className="size-4" />
+                            <span>Enable account</span>
+                          </>
+                        )}
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          );
+        },
+      },
+    ],
+    [busyId, directoryData.currentAdminId]
+  );
+
+  const table = useReactTable({
+    data: directoryData.rows,
+    columns,
+    state: {
+      sorting,
+      columnVisibility,
+    },
+    manualSorting: true,
+    manualPagination: true,
+    pageCount: directoryData.totalPages,
+    onSortingChange,
+    onColumnVisibilityChange,
+    getCoreRowModel: getCoreRowModel(),
+  });
+
+  const columnToggles: DataTableColumnToggle[] = table.getAllLeafColumns().map((col) => ({
+    id: col.id,
+    label: COLUMN_LABELS[col.id] ?? col.id,
+    visible: col.getIsVisible(),
+    canHide: col.getCanHide(),
+    onToggle: () => col.toggleVisibility(),
+  }));
+
+  const visibleColCount = table.getVisibleLeafColumns().length;
+
+  return (
+    <div>
+      <DataTable.Toolbar
+        searchValue={searchInput}
+        onSearchChange={setSearchInput}
+        searchPlaceholder="Search admin by name or email"
+        columns={columnToggles}
+        isFetching={isFetching}
+        onRefresh={() => void refetch()}
+      />
+
+      {actionBanner && (
+        <Alert variant={actionBanner.isError ? 'destructive' : 'default'} className="mb-3">
+          {actionBanner.isError ? <AlertCircle /> : <CheckCircle2 />}
+          <AlertTitle>{actionBanner.isError ? 'Action failed' : 'Updated'}</AlertTitle>
+          <AlertDescription>{actionBanner.text}</AlertDescription>
+        </Alert>
+      )}
+
+      {isError && (
+        <Alert variant="destructive" className="mb-3">
+          <AlertCircle />
+          <AlertTitle>Unable to load administrators</AlertTitle>
+          <AlertDescription>
+            {error instanceof Error ? error.message : 'Failed to load administrators.'}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <DataTable>
+        <DataTable.Header>
+          {table.getHeaderGroups().map((headerGroup) => (
+            <DataTable.Row key={headerGroup.id}>
+              {headerGroup.headers.map((header) => (
+                <DataTable.Head
+                  key={header.id}
+                  className={header.id === 'actions' ? 'max-w-28 justify-end' : undefined}
+                  sortable={header.column.getCanSort()}
+                  sortDirection={header.column.getIsSorted()}
+                  onSort={header.column.getToggleSortingHandler()}
+                >
+                  {header.isPlaceholder
+                    ? null
+                    : flexRender(header.column.columnDef.header, header.getContext())}
+                </DataTable.Head>
+              ))}
+            </DataTable.Row>
+          ))}
+        </DataTable.Header>
+
+        <DataTable.Body>
+          {isPending ? (
+            Array.from({ length: pageSize }).map((_, rowIdx) => (
+              <DataTable.Row key={`skeleton-${rowIdx}`}>
+                {table.getVisibleLeafColumns().map((col) => (
+                  <DataTable.Data
+                    key={`${rowIdx}-${col.id}`}
+                    className={col.id === 'actions' ? 'max-w-28 justify-end' : undefined}
+                  >
+                    <Skeleton className="h-4 w-full max-w-36" />
+                  </DataTable.Data>
+                ))}
+              </DataTable.Row>
+            ))
+          ) : table.getRowModel().rows.length === 0 ? (
+            <DataTable.Row>
+              <DataTable.Data
+                colSpan={visibleColCount}
+                className="justify-center p-0 hover:bg-transparent"
+              >
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <Shield />
+                    </EmptyMedia>
+                    <EmptyTitle>
+                      {debouncedSearch ? 'No matching administrators' : 'No administrator accounts'}
+                    </EmptyTitle>
+                    <EmptyDescription>
+                      {debouncedSearch
+                        ? `No administrators matching "${debouncedSearch}" were found.`
+                        : 'Click "Add admin" above to create an administrator account.'}
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              </DataTable.Data>
+            </DataTable.Row>
+          ) : (
+            table.getRowModel().rows.map((row) => (
+              <DataTable.Row key={row.original.id}>
+                {row.getVisibleCells().map((cell) => (
+                  <DataTable.Data
+                    key={cell.id}
+                    className={cell.column.id === 'actions' ? 'max-w-28 justify-end' : undefined}
+                  >
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </DataTable.Data>
+                ))}
+              </DataTable.Row>
+            ))
           )}
+        </DataTable.Body>
+      </DataTable>
 
-          {isError && (
-            <Alert variant="destructive">
-              <AlertCircle />
-              <AlertTitle>Unable to load administrators</AlertTitle>
-              <AlertDescription>
-                {error instanceof Error ? error.message : 'Failed to load administrators.'}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground font-normal">
-                <tr>
-                  <th className="py-3 px-4">Admin</th>
-                  <th className="py-3 px-4">Role</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Session Ver.</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y divide-border">
-                {isPending ? (
-                  Array.from({ length: 4 }).map((_, i) => (
-                    <tr key={`skeleton-${i}`}>
-                      <td className="py-3.5 px-4">
-                        <Skeleton className="h-4 w-40" />
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <Skeleton className="h-5 w-20" />
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <Skeleton className="h-5 w-16" />
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <Skeleton className="h-4 w-10" />
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <Skeleton className="ml-auto h-7 w-32" />
-                      </td>
-                    </tr>
-                  ))
-                ) : admins.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="p-0">
-                      <Empty>
-                        <EmptyHeader>
-                          <EmptyMedia variant="icon">
-                            <Shield />
-                          </EmptyMedia>
-                          <EmptyTitle>No administrator accounts</EmptyTitle>
-                          <EmptyDescription>
-                            Click &quot;Add admin&quot; above to create an administrator account.
-                          </EmptyDescription>
-                        </EmptyHeader>
-                      </Empty>
-                    </td>
-                  </tr>
-                ) : (
-                  admins.map((admin) => {
-                    const isSelf = admin.id === currentAdminId;
-
-                    return (
-                      <tr key={admin.id} className="hover:bg-muted/30">
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-2 font-medium text-foreground">
-                            <span>{admin.name}</span>
-                            {isSelf && <Badge variant="secondary">You</Badge>}
-                          </div>
-                          <div className="text-xs text-muted-foreground">{admin.email}</div>
-                        </td>
-
-                        <td className="py-3.5 px-4">
-                          <Badge variant={admin.role === 'SUPER_ADMIN' ? 'default' : 'outline'}>
-                            {admin.role}
-                          </Badge>
-                        </td>
-
-                        <td className="py-3.5 px-4">
-                          {admin.isActive ? (
-                            <Badge variant="default">Active</Badge>
-                          ) : (
-                            <Badge variant="destructive">Disabled</Badge>
-                          )}
-                        </td>
-
-                        <td className="py-3.5 px-4 text-muted-foreground tabular-nums">
-                          v{admin.sessionVersion}
-                        </td>
-
-                        <td className="py-3.5 px-4 text-right">
-                          <div className="inline-flex items-center gap-2">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={busyId === admin.id}
-                              onClick={() => handleRevoke(admin)}
-                            >
-                              Revoke Sessions
-                            </Button>
-
-                            {!isSelf && (
-                              <Button
-                                type="button"
-                                variant={admin.isActive ? 'destructive' : 'secondary'}
-                                size="sm"
-                                disabled={busyId === admin.id}
-                                onClick={() => handleRevoke(admin, !admin.isActive)}
-                              >
-                                {admin.isActive ? 'Disable' : 'Enable'}
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
+      <DataTable.Pagination
+        page={directoryData.page}
+        pageSize={directoryData.pageSize}
+        totalCount={directoryData.totalCount}
+        totalPages={directoryData.totalPages}
+        isFetching={isFetching}
+        onPageChange={setPage}
+        onPageSizeChange={setPageSize}
+      />
     </div>
+  );
+}
+
+export function AdminsClient() {
+  return (
+    <Suspense fallback={null}>
+      <AdminsDataTableInner />
+    </Suspense>
   );
 }

@@ -1,18 +1,35 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { Suspense, useMemo, useState, type FormEvent } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  flexRender,
+  getCoreRowModel,
+  useReactTable,
+  type ColumnDef,
+  type SortingState,
+} from '@tanstack/react-table';
 import {
   AlertCircle,
   AlertTriangle,
+  Calendar,
   CalendarDays,
+  Check,
   CheckCircle2,
-  Clock,
   ClipboardList,
+  Clock,
   Download,
-  RefreshCw,
+  Hourglass,
+  MapPin,
+  MoreHorizontal,
+  Pencil,
+  Settings2,
+  Timer,
+  Users,
+  XCircle,
 } from 'lucide-react';
 import { overrideAttendanceLog, reviewOvertime } from '@/features/attendance/actions/attendance';
+import { useTableStorageState } from '@/hooks/use-table-storage-state';
 import { fetchApiJson } from '@/lib/api-client';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +42,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
 import { DatePicker } from '@/components/ui/date-picker';
 import {
   Dialog,
@@ -36,6 +54,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -46,6 +71,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+
+type AttendanceLogSortKey =
+  | 'shiftDate'
+  | 'employeeName'
+  | 'shiftName'
+  | 'clockInAt'
+  | 'status'
+  | 'rawOvertimeMinutes';
 
 export interface AttendanceLogViewRow {
   employeeShiftId: number;
@@ -74,12 +107,16 @@ export interface AttendanceLogViewRow {
 }
 
 interface AttendanceLogsApiResponse {
-  logs: AttendanceLogViewRow[];
+  rows: AttendanceLogViewRow[];
   employees: { id: number; name: string; employeeCode: string }[];
   businessTz: string;
   todayStr: string;
   fromDate: string;
   toDate: string;
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
   stats: {
     totalCount: number;
     completedCount: number;
@@ -88,7 +125,33 @@ interface AttendanceLogsApiResponse {
   };
 }
 
-export function LogsClient({
+const COLUMN_LABELS: Record<string, string> = {
+  shiftDate: 'Shift date',
+  employeeName: 'Employee',
+  shiftName: 'Shift',
+  clockInAt: 'Clock in / out',
+  distance: 'Distance audit',
+  status: 'Status',
+  rawOvertimeMinutes: 'Overtime',
+  actions: 'Actions',
+};
+
+const SORT_KEY_MAP: Record<string, AttendanceLogSortKey> = {
+  shiftDate: 'shiftDate',
+  employeeName: 'employeeName',
+  shiftName: 'shiftName',
+  clockInAt: 'clockInAt',
+  status: 'status',
+  rawOvertimeMinutes: 'rawOvertimeMinutes',
+};
+
+const DEFAULT_SORTING: SortingState = [{ id: 'shiftDate', desc: true }];
+const VALID_SORT_IDS = Object.keys(SORT_KEY_MAP);
+const VALID_HIDEABLE_COLUMNS = Object.keys(COLUMN_LABELS).filter(
+  (id) => id !== 'employeeName' && id !== 'actions'
+);
+
+function LogsClientInner({
   defaultDate,
   businessTz,
 }: {
@@ -102,6 +165,27 @@ export function LogsClient({
   const [employeeId, setEmployeeId] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
 
+  const {
+    page,
+    pageSize,
+    sorting,
+    columnVisibility,
+    searchInput,
+    debouncedSearch,
+    setSearchInput,
+    setPage,
+    setPageSize,
+    onSortingChange,
+    onColumnVisibilityChange,
+  } = useTableStorageState({
+    storageKey: 'attendance-app:table:logs',
+    defaultPage: 1,
+    defaultPageSize: 10,
+    defaultSorting: DEFAULT_SORTING,
+    validSortIds: VALID_SORT_IDS,
+    validHideableColumnIds: VALID_HIDEABLE_COLUMNS,
+  });
+
   const [feedback, setFeedback] = useState<{ text: string; isError: boolean } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
@@ -112,8 +196,26 @@ export function LogsClient({
   const [overrideClockOut, setOverrideClockOut] = useState('');
   const [overrideNote, setOverrideNote] = useState('');
 
+  const activeSort = sorting[0];
+  const sortBy: AttendanceLogSortKey =
+    (activeSort ? SORT_KEY_MAP[activeSort.id] : undefined) ?? 'shiftDate';
+  const sortDir: 'asc' | 'desc' = activeSort?.desc === false ? 'asc' : 'desc';
+
   const { data, isPending, isFetching, isError, error, refetch } = useQuery({
-    queryKey: ['attendance-logs', { from: fromDate, to: toDate, status: statusFilter, employeeId }],
+    queryKey: [
+      'attendance-logs',
+      {
+        from: fromDate,
+        to: toDate,
+        status: statusFilter,
+        employeeId,
+        page,
+        pageSize,
+        sortBy,
+        sortDir,
+        search: debouncedSearch,
+      },
+    ],
     queryFn: ({ signal }) =>
       fetchApiJson<AttendanceLogsApiResponse>(
         '/api/attendance/logs',
@@ -122,14 +224,35 @@ export function LogsClient({
           to: toDate,
           status: statusFilter || undefined,
           employeeId: employeeId || undefined,
+          page,
+          pageSize,
+          sortBy,
+          sortDir,
+          search: debouncedSearch || undefined,
         },
         signal
       ),
     placeholderData: keepPreviousData,
   });
 
-  const logs = data?.logs ?? [];
-  const employees = data?.employees ?? [];
+  const listData: AttendanceLogsApiResponse = data ?? {
+    rows: [],
+    employees: [],
+    businessTz,
+    todayStr: defaultDate,
+    fromDate,
+    toDate,
+    page,
+    pageSize,
+    totalCount: 0,
+    totalPages: 1,
+    stats: {
+      totalCount: 0,
+      completedCount: 0,
+      missingClockOutCount: 0,
+      pendingOvertimeCount: 0,
+    },
+  };
 
   const exportQuery = new URLSearchParams({
     from: fromDate,
@@ -141,22 +264,22 @@ export function LogsClient({
   const stats = [
     {
       label: 'Scheduled shifts',
-      value: data?.stats.totalCount ?? 0,
+      value: listData.stats.totalCount,
       icon: CalendarDays,
     },
     {
       label: 'Clocked out',
-      value: data?.stats.completedCount ?? 0,
+      value: listData.stats.completedCount,
       icon: CheckCircle2,
     },
     {
       label: 'Missing clock-out',
-      value: data?.stats.missingClockOutCount ?? 0,
+      value: listData.stats.missingClockOutCount,
       icon: AlertTriangle,
     },
     {
       label: 'Pending overtime',
-      value: data?.stats.pendingOvertimeCount ?? 0,
+      value: listData.stats.pendingOvertimeCount,
       icon: Clock,
     },
   ];
@@ -230,6 +353,272 @@ export function LogsClient({
     await invalidateAttendanceQueries();
   };
 
+  const columns = useMemo<ColumnDef<AttendanceLogViewRow>[]>(
+    () => [
+      {
+        id: 'shiftDate',
+        accessorKey: 'shiftDate',
+        header: () => (
+          <>
+            <Calendar className="size-4 shrink-0" />
+            <span>Shift date</span>
+          </>
+        ),
+        cell: ({ row }) => (
+          <span className="text-sm text-foreground tabular-nums">{row.original.shiftDate}</span>
+        ),
+      },
+      {
+        id: 'employeeName',
+        accessorKey: 'employeeName',
+        enableHiding: false,
+        header: () => (
+          <>
+            <Users className="size-4 shrink-0" />
+            <span>Employee</span>
+          </>
+        ),
+        cell: ({ row }) => (
+          <div className="min-w-0">
+            <div className="truncate font-medium text-foreground">{row.original.employeeName}</div>
+            <div className="text-xs text-muted-foreground">{row.original.employeeCode}</div>
+          </div>
+        ),
+      },
+      {
+        id: 'shiftName',
+        accessorKey: 'shiftName',
+        header: () => (
+          <>
+            <Hourglass className="size-4 shrink-0" />
+            <span>Shift</span>
+          </>
+        ),
+        cell: ({ row }) => (
+          <div className="min-w-0">
+            <div className="truncate font-medium text-foreground">{row.original.shiftName}</div>
+            <div className="text-xs text-muted-foreground tabular-nums">
+              {row.original.startTime.slice(0, 5)} – {row.original.endTime.slice(0, 5)}
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'clockInAt',
+        accessorKey: 'clockInFormatted',
+        header: () => (
+          <>
+            <Clock className="size-4 shrink-0" />
+            <span>Clock in / out</span>
+          </>
+        ),
+        cell: ({ row }) => (
+          <div className="text-xs tabular-nums">
+            <div className="text-foreground">
+              {row.original.clockInFormatted} / {row.original.clockOutFormatted}
+            </div>
+            {row.original.regularMinutes !== null && row.original.regularMinutes > 0 && (
+              <div className="text-muted-foreground">{row.original.regularMinutes}m regular</div>
+            )}
+          </div>
+        ),
+      },
+      {
+        id: 'distance',
+        enableSorting: false,
+        header: () => (
+          <>
+            <MapPin className="size-4 shrink-0" />
+            <span>Distance</span>
+          </>
+        ),
+        cell: ({ row }) => (
+          <div className="text-xs text-muted-foreground tabular-nums">
+            <div>
+              In:{' '}
+              {row.original.clockInDistanceMeters !== null
+                ? `${Math.round(row.original.clockInDistanceMeters)}m`
+                : '—'}
+            </div>
+            <div>
+              Out:{' '}
+              {row.original.clockOutDistanceMeters !== null
+                ? `${Math.round(row.original.clockOutDistanceMeters)}m`
+                : '—'}
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'status',
+        accessorKey: 'status',
+        header: () => (
+          <>
+            <Check className="size-4 shrink-0" />
+            <span>Status</span>
+          </>
+        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          const isMissingOut = item.status === 'MISSING_CLOCK_OUT';
+          const isLate = item.punctuality === 'LATE';
+          const isManual = item.punchSource === 'ADMIN_MANUAL';
+
+          const statusVariant = isMissingOut
+            ? 'destructive'
+            : item.status === 'CLOCKED_OUT'
+              ? 'default'
+              : item.status === 'CLOCKED_IN'
+                ? 'secondary'
+                : 'outline';
+
+          return (
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap gap-1">
+                <Badge variant={statusVariant} className="capitalize">
+                  {(item.status ?? 'NOT_STARTED').toLowerCase().replace(/_/g, ' ')}
+                </Badge>
+                {isLate && <Badge variant="destructive">Late +{item.lateMinutes ?? 0}m</Badge>}
+                {isManual && <Badge variant="secondary">Manual</Badge>}
+              </div>
+              {item.adminNote && (
+                <span className="line-clamp-1 text-xs italic text-muted-foreground">
+                  {item.adminNote}
+                </span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: 'rawOvertimeMinutes',
+        accessorKey: 'rawOvertimeMinutes',
+        header: () => (
+          <>
+            <Timer className="size-4 shrink-0" />
+            <span>Overtime</span>
+          </>
+        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          if (!item.rawOvertimeMinutes || item.rawOvertimeMinutes <= 0) {
+            return <span className="text-sm text-muted-foreground">—</span>;
+          }
+
+          const otVariant =
+            item.overtimeStatus === 'APPROVED'
+              ? 'default'
+              : item.overtimeStatus === 'REJECTED'
+                ? 'destructive'
+                : item.overtimeStatus === 'PENDING'
+                  ? 'secondary'
+                  : 'outline';
+
+          return (
+            <div className="flex flex-col gap-1 text-xs">
+              <span className="font-medium text-foreground tabular-nums">
+                {item.rawOvertimeMinutes}m
+                {item.overtimeStatus === 'APPROVED' &&
+                  ` (${item.approvedOvertimeMinutes ?? 0}m ok)`}
+              </span>
+              <Badge variant={otVariant} className="w-fit capitalize">
+                {(item.overtimeStatus ?? 'NONE').toLowerCase()}
+              </Badge>
+            </div>
+          );
+        },
+      },
+      {
+        id: 'actions',
+        enableSorting: false,
+        header: () => (
+          <>
+            <Settings2 className="size-4 shrink-0" />
+            <span>Actions</span>
+          </>
+        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          const hasPendingOt = Boolean(item.logId && item.overtimeStatus === 'PENDING');
+
+          return (
+            <div className="flex justify-end w-full">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label={`Actions for ${item.employeeName}`}
+                      disabled={busyKey !== null}
+                    />
+                  }
+                >
+                  <MoreHorizontal className="size-4" />
+                </DropdownMenuTrigger>
+
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem onClick={() => openOverrideModal(item)}>
+                    <Pencil className="size-4 text-muted-foreground" />
+                    <span>Manual override</span>
+                  </DropdownMenuItem>
+
+                  {hasPendingOt && item.logId && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        disabled={busyKey !== null}
+                        onClick={() => handleReviewOvertime(item.logId!, 'APPROVED')}
+                      >
+                        <CheckCircle2 className="size-4 text-emerald-600" />
+                        <span>Approve overtime</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={busyKey !== null}
+                        variant="destructive"
+                        onClick={() => handleReviewOvertime(item.logId!, 'REJECTED')}
+                      >
+                        <XCircle className="size-4" />
+                        <span>Reject overtime</span>
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          );
+        },
+      },
+    ],
+    [busyKey]
+  );
+
+  const table = useReactTable({
+    data: listData.rows,
+    columns,
+    state: {
+      sorting,
+      columnVisibility,
+    },
+    manualSorting: true,
+    manualPagination: true,
+    pageCount: listData.totalPages,
+    onSortingChange,
+    onColumnVisibilityChange,
+    getCoreRowModel: getCoreRowModel(),
+  });
+
+  const columnToggles: DataTableColumnToggle[] = table.getAllLeafColumns().map((col) => ({
+    id: col.id,
+    label: COLUMN_LABELS[col.id] ?? col.id,
+    visible: col.getIsVisible(),
+    canHide: col.getCanHide(),
+    onToggle: () => col.toggleVisibility(),
+  }));
+
+  const visibleColCount = table.getVisibleLeafColumns().length;
+
   return (
     <div className="flex flex-col gap-5 p-5">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -262,17 +651,7 @@ export function LogsClient({
             Filter by shift date ({businessTz}), inspect geofence distances, approve overtime, or
             record manual overrides.
           </CardDescription>
-          <CardAction className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              aria-label="Refresh logs"
-              disabled={isFetching}
-              onClick={() => void refetch()}
-            >
-              <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />
-            </Button>
+          <CardAction>
             <Button
               size="sm"
               nativeButton={false}
@@ -293,16 +672,22 @@ export function LogsClient({
                 value={fromDate}
                 onChange={(next) => {
                   setFromDate(next);
-                  if (toDate && next > toDate) {
-                    setToDate(next);
-                  }
+                  if (toDate && next > toDate) setToDate(next);
+                  setPage(1);
                 }}
               />
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="logs-to">To shift date</Label>
-              <DatePicker id="logs-to" value={toDate} onChange={setToDate} />
+              <DatePicker
+                id="logs-to"
+                value={toDate}
+                onChange={(next) => {
+                  setToDate(next);
+                  setPage(1);
+                }}
+              />
             </div>
 
             <div className="space-y-1.5">
@@ -310,11 +695,14 @@ export function LogsClient({
               <select
                 id="logs-employee"
                 value={employeeId}
-                onChange={(e) => setEmployeeId(e.target.value)}
+                onChange={(e) => {
+                  setEmployeeId(e.target.value);
+                  setPage(1);
+                }}
                 className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 <option value="">All Employees</option>
-                {employees.map((emp) => (
+                {listData.employees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
                     {emp.name} ({emp.employeeCode})
                   </option>
@@ -327,7 +715,10 @@ export function LogsClient({
               <select
                 id="logs-status"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
                 className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 <option value="">All Statuses</option>
@@ -339,207 +730,129 @@ export function LogsClient({
             </div>
           </div>
 
-          {feedback && (
-            <Alert variant={feedback.isError ? 'destructive' : 'default'}>
-              {feedback.isError ? <AlertCircle /> : <CheckCircle2 />}
-              <AlertTitle>{feedback.isError ? 'Action failed' : 'Updated'}</AlertTitle>
-              <AlertDescription>{feedback.text}</AlertDescription>
-            </Alert>
-          )}
+          <div>
+            <DataTable.Toolbar
+              searchValue={searchInput}
+              onSearchChange={setSearchInput}
+              searchPlaceholder="Search by employee, ID, shift, or note"
+              columns={columnToggles}
+              isFetching={isFetching}
+              onRefresh={() => void refetch()}
+            />
 
-          {isError && (
-            <Alert variant="destructive">
-              <AlertCircle />
-              <AlertTitle>Unable to load attendance logs</AlertTitle>
-              <AlertDescription>
-                {error instanceof Error ? error.message : 'Failed to load attendance logs.'}
-              </AlertDescription>
-            </Alert>
-          )}
+            {feedback && (
+              <Alert variant={feedback.isError ? 'destructive' : 'default'} className="mb-3">
+                {feedback.isError ? <AlertCircle /> : <CheckCircle2 />}
+                <AlertTitle>{feedback.isError ? 'Action failed' : 'Updated'}</AlertTitle>
+                <AlertDescription>{feedback.text}</AlertDescription>
+              </Alert>
+            )}
 
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-border bg-muted/40 text-xs text-muted-foreground font-normal">
-                <tr>
-                  <th className="py-3 px-4">Shift Date</th>
-                  <th className="py-3 px-4">Employee</th>
-                  <th className="py-3 px-4">Shift</th>
-                  <th className="py-3 px-4">Clock In / Out</th>
-                  <th className="py-3 px-4">Distance Audit</th>
-                  <th className="py-3 px-4">Status &amp; Anomalies</th>
-                  <th className="py-3 px-4">Overtime</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
+            {isError && (
+              <Alert variant="destructive" className="mb-3">
+                <AlertCircle />
+                <AlertTitle>Unable to load attendance logs</AlertTitle>
+                <AlertDescription>
+                  {error instanceof Error ? error.message : 'Failed to load attendance logs.'}
+                </AlertDescription>
+              </Alert>
+            )}
 
-              <tbody className="divide-y divide-border">
+            <DataTable>
+              <DataTable.Header>
+                {table.getHeaderGroups().map((headerGroup) => (
+                  <DataTable.Row key={headerGroup.id}>
+                    {headerGroup.headers.map((header) => (
+                      <DataTable.Head
+                        key={header.id}
+                        className={header.id === 'actions' ? 'max-w-28 justify-end' : undefined}
+                        sortable={header.column.getCanSort()}
+                        sortDirection={header.column.getIsSorted()}
+                        onSort={header.column.getToggleSortingHandler()}
+                      >
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(header.column.columnDef.header, header.getContext())}
+                      </DataTable.Head>
+                    ))}
+                  </DataTable.Row>
+                ))}
+              </DataTable.Header>
+
+              <DataTable.Body>
                 {isPending ? (
-                  Array.from({ length: 6 }).map((_, i) => (
-                    <tr key={`skeleton-${i}`}>
-                      {Array.from({ length: 8 }).map((__, colIdx) => (
-                        <td key={colIdx} className="py-3.5 px-4">
-                          <Skeleton className="h-4 w-full max-w-28" />
-                        </td>
+                  Array.from({ length: pageSize }).map((_, rowIdx) => (
+                    <DataTable.Row key={`skeleton-${rowIdx}`}>
+                      {table.getVisibleLeafColumns().map((col) => (
+                        <DataTable.Data
+                          key={`${rowIdx}-${col.id}`}
+                          className={col.id === 'actions' ? 'max-w-28 justify-end' : undefined}
+                        >
+                          <Skeleton className="h-4 w-full max-w-36" />
+                        </DataTable.Data>
                       ))}
-                    </tr>
+                    </DataTable.Row>
                   ))
-                ) : logs.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="p-0">
+                ) : table.getRowModel().rows.length === 0 ? (
+                  <DataTable.Row>
+                    <DataTable.Data
+                      colSpan={visibleColCount}
+                      className="justify-center p-0 hover:bg-transparent"
+                    >
                       <Empty>
                         <EmptyHeader>
                           <EmptyMedia variant="icon">
                             <ClipboardList />
                           </EmptyMedia>
-                          <EmptyTitle>No attendance logs found</EmptyTitle>
+                          <EmptyTitle>
+                            {debouncedSearch
+                              ? 'No matching attendance logs'
+                              : 'No attendance logs found'}
+                          </EmptyTitle>
                           <EmptyDescription>
-                            No scheduled shifts or attendance logs match the selected filters.
+                            {debouncedSearch
+                              ? `No logs matching "${debouncedSearch}" in this date range.`
+                              : 'No scheduled shifts or attendance logs match the selected filters.'}
                           </EmptyDescription>
                         </EmptyHeader>
                       </Empty>
-                    </td>
-                  </tr>
+                    </DataTable.Data>
+                  </DataTable.Row>
                 ) : (
-                  logs.map((row) => {
-                    const isMissingOut = row.status === 'MISSING_CLOCK_OUT';
-                    const isLate = row.punctuality === 'LATE';
-                    const isManual = row.punchSource === 'ADMIN_MANUAL';
-
-                    const statusVariant = isMissingOut
-                      ? 'destructive'
-                      : row.status === 'CLOCKED_OUT'
-                        ? 'default'
-                        : row.status === 'CLOCKED_IN'
-                          ? 'secondary'
-                          : 'outline';
-
-                    const otVariant =
-                      row.overtimeStatus === 'APPROVED'
-                        ? 'default'
-                        : row.overtimeStatus === 'REJECTED'
-                          ? 'destructive'
-                          : row.overtimeStatus === 'PENDING'
-                            ? 'secondary'
-                            : 'outline';
-
-                    return (
-                      <tr
-                        key={row.employeeShiftId}
-                        className={isMissingOut ? 'bg-destructive/5' : 'hover:bg-muted/30'}
-                      >
-                        <td className="py-3.5 px-4 text-xs text-foreground tabular-nums">
-                          {row.shiftDate}
-                        </td>
-
-                        <td className="py-3.5 px-4">
-                          <div className="font-medium text-foreground">{row.employeeName}</div>
-                          <div className="text-xs text-muted-foreground">{row.employeeCode}</div>
-                        </td>
-
-                        <td className="py-3.5 px-4">
-                          <div className="font-medium text-foreground">{row.shiftName}</div>
-                          <div className="text-xs text-muted-foreground tabular-nums">
-                            {row.startTime.slice(0, 5)} – {row.endTime.slice(0, 5)}
-                          </div>
-                        </td>
-
-                        <td className="py-3.5 px-4 text-xs tabular-nums">
-                          <div>
-                            In: {row.clockInFormatted} / Out: {row.clockOutFormatted}
-                          </div>
-                          {row.regularMinutes !== null && row.regularMinutes > 0 && (
-                            <div className="mt-0.5 text-muted-foreground">
-                              {row.regularMinutes}m regular
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="py-3.5 px-4 text-xs text-muted-foreground tabular-nums">
-                          <div>
-                            In:{' '}
-                            {row.clockInDistanceMeters !== null
-                              ? `${Math.round(row.clockInDistanceMeters)}m`
-                              : '—'}
-                          </div>
-                          <div>
-                            Out:{' '}
-                            {row.clockOutDistanceMeters !== null
-                              ? `${Math.round(row.clockOutDistanceMeters)}m`
-                              : '—'}
-                          </div>
-                        </td>
-
-                        <td className="py-3.5 px-4">
-                          <div className="flex flex-wrap gap-1">
-                            <Badge variant={statusVariant}>{row.status ?? 'NOT_STARTED'}</Badge>
-
-                            {isLate && (
-                              <Badge variant="destructive">LATE (+{row.lateMinutes ?? 0}m)</Badge>
-                            )}
-
-                            {isManual && <Badge variant="secondary">ADMIN_MANUAL</Badge>}
-                          </div>
-
-                          {row.adminNote && (
-                            <div className="mt-1 text-xs italic text-muted-foreground">
-                              Note: {row.adminNote}
-                            </div>
-                          )}
-                        </td>
-
-                        <td className="py-3.5 px-4 text-xs">
-                          {row.rawOvertimeMinutes && row.rawOvertimeMinutes > 0 ? (
-                            <div className="space-y-1.5">
-                              <div className="font-medium text-foreground tabular-nums">
-                                Raw: {row.rawOvertimeMinutes}m
-                                {row.overtimeStatus === 'APPROVED' &&
-                                  ` • Approved: ${row.approvedOvertimeMinutes ?? 0}m`}
-                              </div>
-                              <Badge variant={otVariant}>{row.overtimeStatus}</Badge>
-
-                              {row.logId && row.overtimeStatus === 'PENDING' && (
-                                <div className="flex gap-1.5 pt-0.5">
-                                  <Button
-                                    type="button"
-                                    size="xs"
-                                    disabled={busyKey !== null}
-                                    onClick={() => handleReviewOvertime(row.logId!, 'APPROVED')}
-                                  >
-                                    Approve
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="xs"
-                                    variant="destructive"
-                                    disabled={busyKey !== null}
-                                    onClick={() => handleReviewOvertime(row.logId!, 'REJECTED')}
-                                  >
-                                    Reject
-                                  </Button>
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                        </td>
-
-                        <td className="py-3.5 px-4 text-right">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => openOverrideModal(row)}
-                          >
-                            Override
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })
+                  table.getRowModel().rows.map((row) => (
+                    <DataTable.Row
+                      key={row.original.employeeShiftId}
+                      className={
+                        row.original.status === 'MISSING_CLOCK_OUT'
+                          ? 'bg-destructive/5'
+                          : undefined
+                      }
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <DataTable.Data
+                          key={cell.id}
+                          className={
+                            cell.column.id === 'actions' ? 'max-w-28 justify-end' : undefined
+                          }
+                        >
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </DataTable.Data>
+                      ))}
+                    </DataTable.Row>
+                  ))
                 )}
-              </tbody>
-            </table>
+              </DataTable.Body>
+            </DataTable>
+
+            <DataTable.Pagination
+              page={listData.page}
+              pageSize={listData.pageSize}
+              totalCount={listData.totalCount}
+              totalPages={listData.totalPages}
+              isFetching={isFetching}
+              onPageChange={setPage}
+              onPageSizeChange={setPageSize}
+            />
           </div>
         </CardContent>
       </Card>
@@ -621,5 +934,19 @@ export function LogsClient({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+export function LogsClient({
+  defaultDate,
+  businessTz,
+}: {
+  defaultDate: string;
+  businessTz: string;
+}) {
+  return (
+    <Suspense fallback={null}>
+      <LogsClientInner defaultDate={defaultDate} businessTz={businessTz} />
+    </Suspense>
   );
 }

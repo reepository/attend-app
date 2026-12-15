@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { and, asc, desc, eq, gte, lte, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, lte, or, type SQL } from 'drizzle-orm';
 import { db } from '@/db';
 import {
   attendanceLogsTable,
@@ -11,13 +11,25 @@ import type { AttendanceLogViewRow } from '@/features/attendance';
 import { getCurrentAdmin } from '@/lib/session';
 import { formatBusinessDate, getBusinessTimezone } from '@/lib/shifts';
 
+export type AttendanceLogSortKey =
+  | 'shiftDate'
+  | 'employeeName'
+  | 'shiftName'
+  | 'clockInAt'
+  | 'status'
+  | 'rawOvertimeMinutes';
+
 export interface AttendanceLogsApiResponse {
-  logs: AttendanceLogViewRow[];
+  rows: AttendanceLogViewRow[];
   employees: { id: number; name: string; employeeCode: string }[];
   businessTz: string;
   todayStr: string;
   fromDate: string;
   toDate: string;
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
   stats: {
     totalCount: number;
     completedCount: number;
@@ -25,6 +37,15 @@ export interface AttendanceLogsApiResponse {
     pendingOvertimeCount: number;
   };
 }
+
+const VALID_SORT_KEYS: readonly AttendanceLogSortKey[] = [
+  'shiftDate',
+  'employeeName',
+  'shiftName',
+  'clockInAt',
+  'status',
+  'rawOvertimeMinutes',
+];
 
 export async function GET(request: NextRequest) {
   const admin = await getCurrentAdmin();
@@ -40,8 +61,21 @@ export async function GET(request: NextRequest) {
   const toDate = searchParams.get('to') || todayStr;
   const statusFilter = searchParams.get('status') || '';
   const employeeIdParam = searchParams.get('employeeId') || '';
+  const search = (searchParams.get('search') ?? '').trim();
 
-  const conditions: SQL[] = [
+  const rawPage = Number(searchParams.get('page') ?? '1');
+  const rawPageSize = Number(searchParams.get('pageSize') ?? '10');
+  const rawSortBy = searchParams.get('sortBy') ?? 'shiftDate';
+  const sortDir = searchParams.get('sortDir') === 'asc' ? 'asc' : 'desc';
+
+  const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+  const pageSize =
+    Number.isInteger(rawPageSize) && rawPageSize >= 1 && rawPageSize <= 100 ? rawPageSize : 10;
+  const sortBy: AttendanceLogSortKey = VALID_SORT_KEYS.includes(rawSortBy as AttendanceLogSortKey)
+    ? (rawSortBy as AttendanceLogSortKey)
+    : 'shiftDate';
+
+  const baseConditions: SQL[] = [
     gte(employeeShiftsTable.shiftDate, fromDate),
     lte(employeeShiftsTable.shiftDate, toDate),
   ];
@@ -52,15 +86,42 @@ export async function GET(request: NextRequest) {
     statusFilter === 'MISSING_CLOCK_OUT' ||
     statusFilter === 'EXCUSED'
   ) {
-    conditions.push(eq(attendanceLogsTable.status, statusFilter));
+    baseConditions.push(eq(attendanceLogsTable.status, statusFilter));
   }
 
   const empId = Number(employeeIdParam);
   if (employeeIdParam && Number.isInteger(empId) && empId > 0) {
-    conditions.push(eq(employeeTable.id, empId));
+    baseConditions.push(eq(employeeTable.id, empId));
   }
 
-  const [employees, rawLogs] = await Promise.all([
+  const filterConditions: SQL[] = [...baseConditions];
+  if (search) {
+    const pattern = `%${search}%`;
+    const searchCond = or(
+      ilike(employeeTable.name, pattern),
+      ilike(employeeTable.employeeCode, pattern),
+      ilike(shiftsTable.name, pattern),
+      ilike(attendanceLogsTable.adminNote, pattern)
+    );
+    if (searchCond) filterConditions.push(searchCond);
+  }
+
+  const sortCol =
+    sortBy === 'employeeName'
+      ? employeeTable.name
+      : sortBy === 'shiftName'
+        ? shiftsTable.name
+        : sortBy === 'clockInAt'
+          ? attendanceLogsTable.clockInAt
+          : sortBy === 'status'
+            ? attendanceLogsTable.status
+            : sortBy === 'rawOvertimeMinutes'
+              ? attendanceLogsTable.rawOvertimeMinutes
+              : employeeShiftsTable.shiftDate;
+
+  const orderByClause = sortDir === 'asc' ? asc(sortCol) : desc(sortCol);
+
+  const [employees, statsRows, [{ value: filteredCount }], rawLogs] = await Promise.all([
     db
       .select({
         id: employeeTable.id,
@@ -69,6 +130,28 @@ export async function GET(request: NextRequest) {
       })
       .from(employeeTable)
       .orderBy(asc(employeeTable.name)),
+    db
+      .select({
+        status: attendanceLogsTable.status,
+        overtimeStatus: attendanceLogsTable.overtimeStatus,
+      })
+      .from(employeeShiftsTable)
+      .innerJoin(employeeTable, eq(employeeShiftsTable.employeeId, employeeTable.id))
+      .leftJoin(
+        attendanceLogsTable,
+        eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id)
+      )
+      .where(and(...baseConditions)),
+    db
+      .select({ value: count() })
+      .from(employeeShiftsTable)
+      .innerJoin(employeeTable, eq(employeeShiftsTable.employeeId, employeeTable.id))
+      .innerJoin(shiftsTable, eq(employeeShiftsTable.shiftId, shiftsTable.id))
+      .leftJoin(
+        attendanceLogsTable,
+        eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id)
+      )
+      .where(and(...filterConditions)),
     db
       .select({
         employeeShiftId: employeeShiftsTable.id,
@@ -100,8 +183,10 @@ export async function GET(request: NextRequest) {
         attendanceLogsTable,
         eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id)
       )
-      .where(and(...conditions))
-      .orderBy(desc(employeeShiftsTable.shiftDate), asc(employeeShiftsTable.startAtUTC)),
+      .where(and(...filterConditions))
+      .orderBy(orderByClause, asc(employeeShiftsTable.startAtUTC))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
   ]);
 
   const formatTime = (date: Date | null): string => {
@@ -113,7 +198,7 @@ export async function GET(request: NextRequest) {
     });
   };
 
-  const logs: AttendanceLogViewRow[] = rawLogs.map((r) => ({
+  const rows: AttendanceLogViewRow[] = rawLogs.map((r) => ({
     employeeShiftId: r.employeeShiftId,
     shiftDate: r.shiftDate,
     employeeName: r.employeeName,
@@ -139,19 +224,24 @@ export async function GET(request: NextRequest) {
     adminNote: r.adminNote,
   }));
 
-  const completedCount = logs.filter((l) => l.status === 'CLOCKED_OUT').length;
-  const missingClockOutCount = logs.filter((l) => l.status === 'MISSING_CLOCK_OUT').length;
-  const pendingOvertimeCount = logs.filter((l) => l.overtimeStatus === 'PENDING').length;
+  const completedCount = statsRows.filter((l) => l.status === 'CLOCKED_OUT').length;
+  const missingClockOutCount = statsRows.filter((l) => l.status === 'MISSING_CLOCK_OUT').length;
+  const pendingOvertimeCount = statsRows.filter((l) => l.overtimeStatus === 'PENDING').length;
+  const totalPages = Math.max(1, Math.ceil(filteredCount / pageSize));
 
   const payload: AttendanceLogsApiResponse = {
-    logs,
+    rows,
     employees,
     businessTz,
     todayStr,
     fromDate,
     toDate,
+    page,
+    pageSize,
+    totalCount: filteredCount,
+    totalPages,
     stats: {
-      totalCount: logs.length,
+      totalCount: statsRows.length,
       completedCount,
       missingClockOutCount,
       pendingOvertimeCount,
@@ -162,4 +252,3 @@ export async function GET(request: NextRequest) {
     headers: { 'Cache-Control': 'no-store' },
   });
 }
-

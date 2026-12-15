@@ -50,7 +50,10 @@ export function CreateAdminDialog() {
 
     formRef.current?.reset();
     setOpen(false);
-    await qc.invalidateQueries({ queryKey: ['admins-directory'] });
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['admins-directory'] }),
+      qc.invalidateQueries({ queryKey: ['admins-stats'] }),
+    ]);
   };
 
   return (
