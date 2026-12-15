@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { updateOfficeSettings, wipeEverything } from '@/actions/settings';
+import { updateOfficeSettings, wipeEverything } from '@/features/settings/actions/settings';
 import { Button } from '@/components/ui/button';
 import {
   Card,

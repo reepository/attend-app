@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { SettingsClient } from '@/components/admin/settings-client';
+import { SettingsClient } from '@/features/settings';
 import { getCurrentAdmin } from '@/lib/session';
 import { getEffectiveOfficeSettings } from '@/lib/settings';
 import { getBusinessTimezone } from '@/lib/shifts';
