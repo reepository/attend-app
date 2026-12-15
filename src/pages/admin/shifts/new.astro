@@ -1,0 +1,131 @@
+---
+import { actions } from 'astro:actions';
+import { ArrowLeftIcon } from '@lucide/astro';
+
+import AstroMainLayout from '@/components/shared/layout.astro';
+import AdminLayout from '@/components/shared/admin-layout.astro';
+import Button, { buttonVariants } from '@/components/ui/button.astro';
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from '@/components/ui/card';
+import { Form, FormField, FormLabel, FormInput } from '@/components/ui/form';
+
+const createShiftResult = Astro.getActionResult(actions.shifts.createShiftTemplate);
+---
+
+<AstroMainLayout title="Attend - New Shift Template" noindex={true}>
+  <AdminLayout>
+    <div class="flex flex-col gap-5 p-5">
+      <div>
+        <a href="/admin/shifts/templates" class:list={['w-max', buttonVariants({ variant: 'ghost', size: 'sm' })]}>
+          <ArrowLeftIcon class="size-4" />
+          <span>Back to shift templates</span>
+        </a>
+      </div>
+
+      <div class="w-full max-w-xl mx-auto flex flex-col gap-5">
+
+      {createShiftResult?.error && (
+        <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-300">
+          {createShiftResult.error.message}
+        </div>
+      )}
+
+      {createShiftResult?.data?.success && (
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/60 dark:text-emerald-300">
+          Created shift template "{createShiftResult.data.shift.name}".
+        </div>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>New shift template</CardTitle>
+          <CardDescription>
+            Create a reusable shift schedule (e.g. Morning, Afternoon, Night).
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent>
+          <Form id="createShiftForm" method="POST" action={actions.shifts.createShiftTemplate}>
+            <FormField>
+              <FormLabel for="name">Shift name</FormLabel>
+              <FormInput
+                id="name"
+                name="name"
+                type="text"
+                placeholder="Afternoon Shift"
+                required
+                minlength={2}
+              />
+            </FormField>
+
+            <div class="grid grid-cols-2 gap-3">
+              <FormField>
+                <FormLabel for="startTime">Start time</FormLabel>
+                <FormInput
+                  id="startTime"
+                  name="startTime"
+                  type="time"
+                  value="08:00"
+                  class="[color-scheme:light] dark:[color-scheme:dark]"
+                  required
+                />
+              </FormField>
+
+              <FormField>
+                <FormLabel for="endTime">End time</FormLabel>
+                <FormInput
+                  id="endTime"
+                  name="endTime"
+                  type="time"
+                  value="17:00"
+                  class="[color-scheme:light] dark:[color-scheme:dark]"
+                  required
+                />
+              </FormField>
+            </div>
+
+            <FormField>
+              <FormLabel for="graceLateMinutes">Late grace period (minutes)</FormLabel>
+              <FormInput
+                id="graceLateMinutes"
+                name="graceLateMinutes"
+                type="number"
+                min={0}
+                max={120}
+                value="5"
+                required
+              />
+            </FormField>
+
+            <FormField>
+              <label class="flex items-center gap-2.5 text-sm text-foreground cursor-pointer pt-1">
+                <input
+                  id="crossesMidnight"
+                  name="crossesMidnight"
+                  type="checkbox"
+                  value="true"
+                  class="size-4 rounded border-input"
+                />
+                <span>Crosses midnight (ends on the next day)</span>
+              </label>
+            </FormField>
+          </Form>
+        </CardContent>
+
+        <CardFooter>
+          <Button type="submit" form="createShiftForm" class="w-full">
+            Create shift template
+          </Button>
+        </CardFooter>
+      </Card>
+      </div>
+    </div>
+  </AdminLayout>
+</AstroMainLayout>
+

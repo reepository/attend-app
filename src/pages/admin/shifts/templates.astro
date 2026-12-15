@@ -1,0 +1,65 @@
+---
+import { CalendarDaysIcon, HourglassIcon, PlusIcon } from '@lucide/astro';
+import { getBusinessTimezone } from '@/lib/shifts';
+import { fetchShiftTemplates } from '@/lib/shifts-directory';
+
+import AstroMainLayout from '@/components/shared/layout.astro';
+import AdminLayout from '@/components/shared/admin-layout.astro';
+import ShiftTemplatesDataTable from '@/components/islands/shift-templates-data-table';
+import { buttonVariants } from '@/components/ui/button.astro';
+import { Tabs, TabItem } from '@/components/ui/tabs';
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from '@/components/ui/card';
+
+const businessTz = getBusinessTimezone();
+
+const initialTemplates = await fetchShiftTemplates({
+  page: 1,
+  pageSize: 10,
+  sortBy: 'id',
+  sortDir: 'asc',
+});
+---
+
+<AstroMainLayout title="Attend - Shift Templates" noindex={true}>
+  <AdminLayout>
+    <div class="flex flex-col gap-5 p-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <Tabs>
+          <TabItem href="/admin/shifts" active={false}>
+            <CalendarDaysIcon class="size-4" />
+            <span>Scheduled employee shifts</span>
+          </TabItem>
+          <TabItem href="/admin/shifts/templates" active={true}>
+            <HourglassIcon class="size-4" />
+            <span>Shift templates</span>
+          </TabItem>
+        </Tabs>
+
+        <a href="/admin/shifts/new" class={buttonVariants({ size: 'sm' })}>
+          <PlusIcon class="size-4" />
+          <span>New shift template</span>
+        </a>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Shift templates ({initialTemplates.totalCount})</CardTitle>
+          <CardDescription>
+            Reusable shift definitions in {businessTz} local time.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent>
+          <ShiftTemplatesDataTable client:load initialData={initialTemplates} />
+        </CardContent>
+      </Card>
+    </div>
+  </AdminLayout>
+</AstroMainLayout>
+

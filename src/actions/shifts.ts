@@ -4,6 +4,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '@/db';
 import { employeeShiftsTable, employeeTable, shiftsTable } from '@/db/schema';
 import { computeShiftUtcBounds } from '@/lib/shifts';
+import { fetchAssignedShifts, fetchShiftTemplates } from '@/lib/shifts-directory';
 
 const requireAdmin = (locals: App.Locals) => {
   if (!locals.admin) {
@@ -343,6 +344,54 @@ export const shiftActions = {
         .where(eq(employeeShiftsTable.id, input.employeeShiftId));
 
       return { success: true };
+    },
+  }),
+
+  /**
+   * 5. Paginated, sortable, searchable query for Assigned Shifts
+   */
+  getAssignedShifts: defineAction({
+    accept: 'json',
+    input: z.object({
+      page: z.number().int().min(1).default(1),
+      pageSize: z.number().int().min(1).max(100).default(10),
+      sortBy: z
+        .enum([
+          'shiftDate',
+          'employeeName',
+          'employeeCode',
+          'shiftName',
+          'startTime',
+          'allowOvertime',
+          'attendanceStatus',
+        ])
+        .default('shiftDate'),
+      sortDir: z.enum(['asc', 'desc']).default('desc'),
+      search: z.string().max(100).optional().default(''),
+    }),
+    handler: async (input, context) => {
+      requireAdmin(context.locals);
+      return fetchAssignedShifts(input);
+    },
+  }),
+
+  /**
+   * 6. Paginated, sortable, searchable query for Shift Templates
+   */
+  getShiftTemplates: defineAction({
+    accept: 'json',
+    input: z.object({
+      page: z.number().int().min(1).default(1),
+      pageSize: z.number().int().min(1).max(100).default(10),
+      sortBy: z
+        .enum(['id', 'name', 'startTime', 'graceLateMinutes', 'archivedAt'])
+        .default('id'),
+      sortDir: z.enum(['asc', 'desc']).default('asc'),
+      search: z.string().max(100).optional().default(''),
+    }),
+    handler: async (input, context) => {
+      requireAdmin(context.locals);
+      return fetchShiftTemplates(input);
     },
   }),
 };

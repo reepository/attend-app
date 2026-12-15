@@ -1,0 +1,44 @@
+---
+import { cn } from '@/lib/utils';
+import { buttonVariants } from '@/components/ui/button.astro';
+
+interface Props {
+  href?: string;
+  active?: boolean;
+  class?: string;
+}
+
+const { href, active = false, class: className = '', ...props } = Astro.props;
+
+const tabClass = cn(
+  buttonVariants({
+    variant: active ? 'primary' : 'ghost',
+    size: 'sm',
+    radius: 'md',
+  }),
+  !active && 'text-muted-foreground hover:text-foreground',
+  className
+);
+---
+
+{href ? (
+  <a
+    href={href}
+    aria-current={active ? 'page' : undefined}
+    class={tabClass}
+    {...props}
+  >
+    <slot />
+  </a>
+) : (
+  <button
+    type="button"
+    role="tab"
+    aria-selected={active}
+    class={tabClass}
+    {...props}
+  >
+    <slot />
+  </button>
+)}
+
