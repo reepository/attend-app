@@ -395,7 +395,11 @@ export function FaceEnrollModal() {
               variant={banner.isError ? 'destructive' : 'default'}
               onClose={() => setBanner(null)}
             >
-              {banner.isError ? <AlertCircle /> : <CheckCircle2 />}
+              {banner.isError ? (
+                <AlertCircle className="size-4" />
+              ) : (
+                <CheckCircle2 className="size-4" />
+              )}
               <BannerTitle>{banner.isError ? 'Enrollment issue' : 'Success'}</BannerTitle>
               <BannerDescription>{banner.text}</BannerDescription>
             </Banner>

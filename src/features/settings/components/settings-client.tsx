@@ -282,7 +282,11 @@ export function SettingsClient() {
                 variant={saveBanner.isError ? 'destructive' : 'default'}
                 onClose={() => setSaveBanner(null)}
               >
-                {saveBanner.isError ? <AlertCircle /> : <CheckCircle2 />}
+                {saveBanner.isError ? (
+                  <AlertCircle className="size-4" />
+                ) : (
+                  <CheckCircle2 className="size-4" />
+                )}
                 <BannerTitle>{saveBanner.isError ? 'Unable to save' : 'Saved'}</BannerTitle>
                 <BannerDescription>{saveBanner.text}</BannerDescription>
               </Banner>
@@ -566,7 +570,7 @@ export function SettingsClient() {
           <CardContent className="space-y-4">
             {wipeError && (
               <Banner variant="destructive" onClose={() => setWipeError(null)}>
-                <AlertCircle />
+                <AlertCircle className="size-4" />
                 <BannerTitle>Reset blocked</BannerTitle>
                 <BannerDescription>{wipeError}</BannerDescription>
               </Banner>

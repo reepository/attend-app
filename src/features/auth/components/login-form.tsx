@@ -92,7 +92,7 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
   };
 
   return (
-    <Card className="p-0! ring-0! overflow-visible">
+    <Card className="p-0! ring-0! overflow-visible bg-background">
       <CardHeader className="px-0!">
         <CardTitle className="text-3xl">Login</CardTitle>
         <CardDescription>Login to your account to use the app</CardDescription>

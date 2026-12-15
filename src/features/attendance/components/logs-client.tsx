@@ -796,7 +796,11 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
                 onClose={() => setFeedback(null)}
                 className="mb-3"
               >
-                {feedback.isError ? <AlertCircle /> : <CheckCircle2 />}
+                {feedback.isError ? (
+                  <AlertCircle className="size-4" />
+                ) : (
+                  <CheckCircle2 className="size-4" />
+                )}
                 <BannerTitle>{feedback.isError ? 'Action failed' : 'Updated'}</BannerTitle>
                 <BannerDescription>{feedback.text}</BannerDescription>
               </Banner>

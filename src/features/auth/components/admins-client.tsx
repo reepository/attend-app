@@ -378,7 +378,11 @@ function AdminsDataTableInner() {
           onClose={() => setActionBanner(null)}
           className="mb-3"
         >
-          {actionBanner.isError ? <AlertCircle /> : <CheckCircle2 />}
+          {actionBanner.isError ? (
+            <AlertCircle className="size-4" />
+          ) : (
+            <CheckCircle2 className="size-4" />
+          )}
           <BannerTitle>{actionBanner.isError ? 'Action failed' : 'Updated'}</BannerTitle>
           <BannerDescription>{actionBanner.text}</BannerDescription>
         </Banner>

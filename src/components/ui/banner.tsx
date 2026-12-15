@@ -19,7 +19,7 @@ function Banner({
   ...props
 }: BannerProps) {
   return (
-    <Alert className={cn(onClose && 'pr-9', className)} {...props}>
+    <Alert className={cn('[&>svg]:size-4', onClose && 'pr-9', className)} {...props}>
       {children}
       {onClose && (
         <Button
@@ -30,7 +30,7 @@ function Banner({
           onClick={onClose}
           className="absolute top-1.5 right-1.5 text-current opacity-70 hover:opacity-100"
         >
-          <X />
+          <X className="size-4" />
         </Button>
       )}
     </Alert>
