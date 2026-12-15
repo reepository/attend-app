@@ -1,14 +1,16 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
-import { QueryProvider } from '@/components/providers/query-provider';
 import '@/styles/global.css';
-import { Manrope, Geist } from "next/font/google";
-import { cn } from "@/lib/utils";
+import { Manrope, Geist } from 'next/font/google';
+import { cn } from '@/lib/utils';
 
-const geistHeading = Geist({subsets:['latin'],variable:'--font-heading'});
+import { QueryProvider } from '@/components/providers/query-provider';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
-const manrope = Manrope({subsets:['latin'],variable:'--font-sans'});
+const geistHeading = Geist({ subsets: ['latin'], variable: '--font-heading' });
+
+const manrope = Manrope({ subsets: ['latin'], variable: '--font-sans' });
 
 export const metadata: Metadata = {
   title: {
@@ -30,7 +32,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   const isDarkTheme = cookieStore.get('theme-state')?.value === 'dark';
 
   return (
-    <html lang="en" className={cn(isDarkTheme ? 'scroll-smooth dark' : 'scroll-smooth', "font-sans", manrope.variable, geistHeading.variable)}>
+    <html
+      lang="en"
+      className={cn(
+        isDarkTheme ? 'scroll-smooth dark' : 'scroll-smooth',
+        'font-sans',
+        manrope.variable,
+        geistHeading.variable
+      )}
+    >
       <body>
         <a
           href="#main-content"
@@ -40,12 +50,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </a>
 
         <QueryProvider>
-          <div id="main-content" className="flex min-h-dvh flex-col bg-background">
-            {children}
-          </div>
+          <TooltipProvider>
+            <div id="main-content" className="flex min-h-dvh flex-col bg-background">
+              {children}
+            </div>
+          </TooltipProvider>
         </QueryProvider>
       </body>
     </html>
   );
 }
-
