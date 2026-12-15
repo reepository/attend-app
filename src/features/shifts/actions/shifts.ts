@@ -2,12 +2,17 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull } from 'drizzle-orm';
 import { db } from '@/db';
-import { employeeShiftsTable, employeeTable, shiftsTable } from '@/db/schema';
+import {
+  attendanceLogsTable,
+  employeeShiftsTable,
+  employeeTable,
+  shiftsTable,
+} from '@/db/schema';
 import { actionErr, actionOk, type ActionResult } from '@/lib/action-result';
 import { getCurrentAdmin } from '@/lib/session';
-import { computeShiftUtcBounds } from '@/lib/shifts';
+import { computeShiftUtcBounds, formatBusinessDate } from '@/lib/shifts';
 
 const normalizeTime = (t: string): string => (t.length === 5 ? `${t}:00` : t);
 
@@ -17,6 +22,14 @@ const createShiftTemplateSchema = z.object({
   endTime: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Invalid end time (HH:MM)'),
   graceLateMinutes: z.coerce.number().int().min(0).max(120).default(5),
   crossesMidnight: z
+    .enum(['true', 'false', 'on'])
+    .nullish()
+    .transform((val) => val === 'true' || val === 'on'),
+});
+
+const updateShiftTemplateSchema = createShiftTemplateSchema.extend({
+  shiftId: z.coerce.number().int().positive('Invalid shift template ID'),
+  updateUpcomingSchedules: z
     .enum(['true', 'false', 'on'])
     .nullish()
     .transform((val) => val === 'true' || val === 'on'),
@@ -73,6 +86,93 @@ export async function createShiftTemplate(formData: FormData): Promise<
 
   revalidatePath('/admin/shifts/templates');
   return actionOk({ success: true, shift: created });
+}
+
+export async function updateShiftTemplate(formData: FormData): Promise<
+  ActionResult<{
+    success: true;
+    shift: { id: number; name: string };
+    updatedSchedulesCount: number;
+  }>
+> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
+
+  const parsed = updateShiftTemplateSchema.safeParse({
+    shiftId: formData.get('shiftId'),
+    name: formData.get('name'),
+    startTime: formData.get('startTime'),
+    endTime: formData.get('endTime'),
+    graceLateMinutes: formData.get('graceLateMinutes'),
+    crossesMidnight: formData.get('crossesMidnight') ?? undefined,
+    updateUpcomingSchedules: formData.get('updateUpcomingSchedules') ?? undefined,
+  });
+
+  if (!parsed.success) {
+    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid input.');
+  }
+
+  const startTime = normalizeTime(parsed.data.startTime);
+  const endTime = normalizeTime(parsed.data.endTime);
+  const crossesMidnight = parsed.data.crossesMidnight || endTime <= startTime;
+
+  const [updated] = await db
+    .update(shiftsTable)
+    .set({
+      name: parsed.data.name,
+      startTime,
+      endTime,
+      graceLateMinutes: parsed.data.graceLateMinutes,
+      crossesMidnight,
+    })
+    .where(eq(shiftsTable.id, parsed.data.shiftId))
+    .returning({ id: shiftsTable.id, name: shiftsTable.name });
+
+  if (!updated) return actionErr('NOT_FOUND', 'Shift template not found.');
+
+  let updatedSchedulesCount = 0;
+
+  if (parsed.data.updateUpcomingSchedules) {
+    const todayStr = formatBusinessDate();
+    const upcomingUnclocked = await db
+      .select({
+        id: employeeShiftsTable.id,
+        shiftDate: employeeShiftsTable.shiftDate,
+      })
+      .from(employeeShiftsTable)
+      .leftJoin(
+        attendanceLogsTable,
+        eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id)
+      )
+      .where(
+        and(
+          eq(employeeShiftsTable.shiftId, updated.id),
+          gte(employeeShiftsTable.shiftDate, todayStr),
+          isNull(attendanceLogsTable.id)
+        )
+      );
+
+    for (const row of upcomingUnclocked) {
+      const { startAtUTC, endAtUTC } = computeShiftUtcBounds(
+        row.shiftDate,
+        startTime,
+        endTime,
+        crossesMidnight
+      );
+      await db
+        .update(employeeShiftsTable)
+        .set({ startAtUTC, endAtUTC })
+        .where(eq(employeeShiftsTable.id, row.id));
+      updatedSchedulesCount += 1;
+    }
+  }
+
+  revalidatePath('/admin/shifts/templates');
+  revalidatePath('/admin/shifts');
+  revalidatePath('/admin');
+  revalidatePath('/admin/logs');
+
+  return actionOk({ success: true, shift: updated, updatedSchedulesCount });
 }
 
 export async function toggleArchiveShiftTemplate(

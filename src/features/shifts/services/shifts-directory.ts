@@ -158,6 +158,8 @@ export type ShiftTemplateSortKey =
 export interface ShiftTemplateRow {
   id: number;
   name: string;
+  startTime: string;
+  endTime: string;
   hours: string;
   crossesMidnight: boolean;
   graceLateMinutes: number;
@@ -227,6 +229,8 @@ export const fetchShiftTemplates = async (params: {
     rows: rawRows.map((r) => ({
       id: r.id,
       name: r.name,
+      startTime: r.startTime.slice(0, 5),
+      endTime: r.endTime.slice(0, 5),
       hours: `${r.startTime.slice(0, 5)} – ${r.endTime.slice(0, 5)}`,
       crossesMidnight: r.crossesMidnight,
       graceLateMinutes: r.graceLateMinutes,

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useMemo, useState, type FormEvent } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   rotateEmployeeToken,
@@ -21,6 +21,7 @@ import {
   IdCard,
   MapPin,
   MoreHorizontal,
+  Pencil,
   RefreshCw,
   ScanFace,
   Settings2,
@@ -37,8 +38,18 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Banner, BannerDescription, BannerTitle } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,6 +64,8 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const COLUMN_LABELS: Record<string, string> = {
@@ -108,6 +121,54 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
     type: 'wipe-face' | 'rotate-token' | 'archive';
     employee: EmployeeRow;
   } | null>(null);
+  const [editingEmployee, setEditingEmployee] = useState<EmployeeRow | null>(null);
+  const [editCode, setEditCode] = useState('');
+  const [editName, setEditName] = useState('');
+  const [editAllowOffsite, setEditAllowOffsite] = useState(false);
+  const [editPending, setEditPending] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const openEditDialog = (emp: EmployeeRow) => {
+    setEditingEmployee(emp);
+    setEditCode(emp.employeeCode);
+    setEditName(emp.name);
+    setEditAllowOffsite(emp.allowOffsite);
+    setEditError(null);
+  };
+
+  const handleEditSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!editingEmployee) return;
+
+    setEditPending(true);
+    setEditError(null);
+
+    const formData = new FormData();
+    formData.set('employeeId', String(editingEmployee.id));
+    formData.set('employeeCode', editCode);
+    formData.set('name', editName);
+    if (editAllowOffsite) {
+      formData.set('allowOffsite', 'true');
+    }
+
+    const res = await updateEmployee(formData);
+    setEditPending(false);
+
+    if (res.error) {
+      setEditError(res.error.message);
+      return;
+    }
+
+    const updatedName = editName.trim();
+    setEditingEmployee(null);
+    setActionBanner({ text: `Updated employee "${updatedName}".` });
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ['employees-directory'] }),
+      qc.invalidateQueries({ queryKey: ['today-roster'] }),
+      qc.invalidateQueries({ queryKey: ['assigned-shifts'] }),
+      qc.invalidateQueries({ queryKey: ['attendance-logs'] }),
+    ]);
+  };
 
   const activeSort = sorting[0];
   const sortBy: EmployeeSortKey = (activeSort ? SORT_KEY_MAP[activeSort.id] : undefined) ?? 'id';
@@ -329,6 +390,16 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
                 </DropdownMenuTrigger>
 
                 <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuItem
+                    disabled={isBusy}
+                    onClick={() => openEditDialog(emp)}
+                  >
+                    <Pencil className="size-4 text-muted-foreground" />
+                    <span>Edit</span>
+                  </DropdownMenuItem>
+
+                  <DropdownMenuSeparator />
+
                   <DropdownMenuItem
                     disabled={isBusy}
                     onClick={() => handleToggleOffsite(emp)}
@@ -555,6 +626,85 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
         onPageChange={setPage}
         onPageSizeChange={setPageSize}
       />
+
+      <Dialog
+        open={editingEmployee !== null}
+        onOpenChange={(open) => {
+          if (!open && !editPending) {
+            setEditingEmployee(null);
+            setEditError(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit employee</DialogTitle>
+            <DialogDescription>
+              Update employee code, full name, or offsite check-in policy.
+            </DialogDescription>
+          </DialogHeader>
+
+          {editError && (
+            <Alert variant="destructive">
+              <AlertCircle />
+              <AlertTitle>Unable to update employee</AlertTitle>
+              <AlertDescription>{editError}</AlertDescription>
+            </Alert>
+          )}
+
+          <form id="editEmployeeForm" onSubmit={handleEditSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-employee-code">Employee code</Label>
+              <Input
+                id="edit-employee-code"
+                type="text"
+                value={editCode}
+                onChange={(e) => setEditCode(e.target.value)}
+                placeholder="EMP-001"
+                required
+                minLength={2}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-employee-name">Full name</Label>
+              <Input
+                id="edit-employee-name"
+                type="text"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                placeholder="Budi Santoso"
+                required
+                minLength={2}
+              />
+            </div>
+
+            <label
+              htmlFor="edit-allow-offsite"
+              className="flex items-start gap-2.5 pt-1 text-sm text-foreground cursor-pointer select-none"
+            >
+              <Checkbox
+                id="edit-allow-offsite"
+                checked={editAllowOffsite}
+                onCheckedChange={(checked) => setEditAllowOffsite(checked === true)}
+                className="mt-0.5"
+              />
+              <span>Allow offsite check-in (exempt from office geofence)</span>
+            </label>
+          </form>
+
+          <DialogFooter>
+            <DialogClose
+              render={<Button type="button" variant="outline" disabled={editPending} />}
+            >
+              Cancel
+            </DialogClose>
+            <Button type="submit" form="editEmployeeForm" disabled={editPending}>
+              {editPending ? 'Saving...' : 'Save changes'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={pendingConfirm !== null}

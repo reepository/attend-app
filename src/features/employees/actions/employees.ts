@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { db } from '@/db';
 import {
   auditLogsTable,
@@ -125,6 +125,24 @@ export async function updateEmployee(
     return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid input.');
   }
 
+  const [conflict] = await db
+    .select({ id: employeeTable.id })
+    .from(employeeTable)
+    .where(
+      and(
+        eq(employeeTable.employeeCode, parsed.data.employeeCode),
+        ne(employeeTable.id, parsed.data.employeeId)
+      )
+    )
+    .limit(1);
+
+  if (conflict) {
+    return actionErr(
+      'CONFLICT',
+      `Employee code "${parsed.data.employeeCode}" is already in use.`
+    );
+  }
+
   const [updated] = await db
     .update(employeeTable)
     .set({
@@ -138,6 +156,9 @@ export async function updateEmployee(
   if (!updated) return actionErr('NOT_FOUND', 'Employee not found.');
 
   revalidatePath('/admin/employees');
+  revalidatePath('/admin');
+  revalidatePath('/admin/shifts');
+  revalidatePath('/admin/logs');
   return actionOk({ success: true });
 }
 
