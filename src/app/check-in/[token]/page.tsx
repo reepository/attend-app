@@ -1,6 +1,15 @@
 import type { Metadata } from 'next';
 import { eq } from 'drizzle-orm';
+import { ShieldAlert } from 'lucide-react';
 import { AttendanceScanner } from '@/features/attendance';
+import { Card, CardContent } from '@/components/ui/card';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { db } from '@/db';
 import { employeeTable } from '@/db/schema';
 import { getEffectiveOfficeSettings } from '@/lib/settings';
@@ -57,15 +66,24 @@ export default async function PersonalCheckInPage({
       : '';
 
   return (
-    <main className="flex flex-1 items-center justify-center bg-muted px-4 py-10">
+    <main className="flex min-h-svh flex-1 items-center justify-center bg-muted/40 px-4 py-8">
       {!employee || !employee.isActive || !settings || !token ? (
-        <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-xl font-bold text-red-700">Invalid Check-In Link</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            This personal attendance link is invalid, expired, or your account has been archived.
-            Please contact your administrator.
-          </p>
-        </div>
+        <Card className="w-full max-w-md">
+          <CardContent className="p-2">
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <ShieldAlert className="text-destructive" />
+                </EmptyMedia>
+                <EmptyTitle>Invalid check-in link</EmptyTitle>
+                <EmptyDescription>
+                  This personal attendance link is invalid, expired, or your account has been
+                  archived. Please contact your administrator.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          </CardContent>
+        </Card>
       ) : (
         <AttendanceScanner
           mode="PERSONAL"

@@ -4,6 +4,7 @@ import * as React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
+  FlaskConicalIcon,
   HourglassIcon,
   LayoutDashboardIcon,
   LogsIcon,
@@ -71,6 +72,11 @@ export function AppSidebar({
   ];
 
   const navSecondary = [
+    {
+      title: 'Face Test',
+      url: '/admin/face-test',
+      icon: <FlaskConicalIcon />,
+    },
     {
       title: 'Settings',
       url: '/admin/settings',

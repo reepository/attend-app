@@ -4,6 +4,7 @@ import {
   matchFace1To1,
   matchFace1ToN,
   normalizeVector,
+  verifyMultiFrameEmbeddings,
 } from '@/lib/face';
 
 describe('Face Vector Normalization & Matching', () => {
@@ -50,6 +51,35 @@ describe('Face Vector Normalization & Matching', () => {
     expect(res.matched).toBe(true);
     expect(res.employeeId).toBe(10);
     expect(res.reason).toBe('MATCHED');
+  });
+
+  it('accepts consistent multi-frame live embeddings with natural variance', () => {
+    const res = verifyMultiFrameEmbeddings([
+      [1, 0.05, 0.02],
+      [1, 0.08, 0.01],
+      [1, 0.04, 0.03],
+    ]);
+    expect(res.valid).toBe(true);
+    expect(res.reason).toBe('VALID');
+    expect(res.averageVector).toHaveLength(3);
+  });
+
+  it('rejects identical frozen frames in multi-frame verification', () => {
+    const res = verifyMultiFrameEmbeddings([
+      [1, 0.1, 0.2],
+      [1, 0.1, 0.2],
+    ]);
+    expect(res.valid).toBe(false);
+    expect(res.reason).toBe('FROZEN_FRAMES');
+  });
+
+  it('rejects inconsistent face-swapped frames in multi-frame verification', () => {
+    const res = verifyMultiFrameEmbeddings([
+      [1, 0, 0],
+      [0, 1, 0],
+    ]);
+    expect(res.valid).toBe(false);
+    expect(res.reason).toBe('INCONSISTENT_FRAMES');
   });
 });
 

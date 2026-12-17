@@ -45,6 +45,95 @@ export const getFaceSecondBestMargin = (): number =>
 export const getFaceModelVersion = (): string =>
   process.env.FACE_MODEL_VERSION ?? 'human-v1';
 
+export const getFaceMinAntispoofScore = (): number =>
+  parseFloat(process.env.FACE_MIN_ANTISPOOF_SCORE ?? '0.65');
+
+export const getFaceMinLivenessScore = (): number =>
+  parseFloat(process.env.FACE_MIN_LIVENESS_SCORE ?? '0.55');
+
+export interface MultiFrameVerificationResult {
+  valid: boolean;
+  reason: 'VALID' | 'TOO_FEW_FRAMES' | 'FROZEN_FRAMES' | 'INCONSISTENT_FRAMES';
+  averageVector: number[];
+  normalizedVectors: number[][];
+}
+
+/**
+ * Validates multiple embeddings captured across a short liveness window:
+ * 1. Rejects identical/frozen frames (static image or virtual camera injection).
+ * 2. Rejects inconsistent frames (face swap or person change mid-capture).
+ * 3. Returns the L2-normalized average embedding for higher matching accuracy.
+ */
+export const verifyMultiFrameEmbeddings = (
+  vectors: number[][],
+  options: {
+    minConsistency?: number;
+    maxIdenticalSimilarity?: number;
+  } = {}
+): MultiFrameVerificationResult => {
+  const minConsistency = options.minConsistency ?? 0.75;
+  const maxIdenticalSimilarity = options.maxIdenticalSimilarity ?? 0.999999;
+
+  if (vectors.length < 2) {
+    return {
+      valid: false,
+      reason: 'TOO_FEW_FRAMES',
+      averageVector: [],
+      normalizedVectors: [],
+    };
+  }
+
+  const normalizedVectors = vectors.map((v) => normalizeVector(v));
+  const dim = normalizedVectors[0].length;
+
+  for (let i = 1; i < normalizedVectors.length; i += 1) {
+    if (normalizedVectors[i].length !== dim) {
+      return {
+        valid: false,
+        reason: 'INCONSISTENT_FRAMES',
+        averageVector: [],
+        normalizedVectors: [],
+      };
+    }
+
+    const pairSim = cosineSimilarity(normalizedVectors[i - 1], normalizedVectors[i]);
+    if (pairSim >= maxIdenticalSimilarity) {
+      return {
+        valid: false,
+        reason: 'FROZEN_FRAMES',
+        averageVector: [],
+        normalizedVectors: [],
+      };
+    }
+
+    const firstSim = cosineSimilarity(normalizedVectors[0], normalizedVectors[i]);
+    if (firstSim < minConsistency) {
+      return {
+        valid: false,
+        reason: 'INCONSISTENT_FRAMES',
+        averageVector: [],
+        normalizedVectors: [],
+      };
+    }
+  }
+
+  const sum = new Array<number>(dim).fill(0);
+  for (const vec of normalizedVectors) {
+    for (let j = 0; j < dim; j += 1) {
+      sum[j] += vec[j];
+    }
+  }
+
+  const averageVector = normalizeVector(sum.map((v) => v / normalizedVectors.length));
+
+  return {
+    valid: true,
+    reason: 'VALID',
+    averageVector,
+    normalizedVectors,
+  };
+};
+
 export interface OneToOneMatchResult {
   matched: boolean;
   bestScore: number;

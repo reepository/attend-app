@@ -1,5 +1,14 @@
 import type { Metadata } from 'next';
+import { ShieldAlert } from 'lucide-react';
 import { AttendanceScanner } from '@/features/attendance';
+import { Card, CardContent } from '@/components/ui/card';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
 import { verifyTimingSafeToken } from '@/lib/auth';
 import { getEffectiveOfficeSettings } from '@/lib/settings';
 
@@ -26,20 +35,29 @@ export default async function KioskCheckInPage({
   const settings = isAuthorized ? await getEffectiveOfficeSettings() : null;
 
   return (
-    <main className="flex flex-1 items-center justify-center bg-muted px-4 py-10">
+    <main className="flex min-h-svh flex-1 items-center justify-center bg-muted/40 px-4 py-8">
       {!isAuthorized || !settings ? (
-        <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-8 text-center shadow-sm">
-          <h1 className="text-xl font-bold text-red-700">Unauthorized Kiosk Link</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            This kiosk URL is missing or has an invalid access token. Please ask an administrator
-            for the current kiosk link.
-          </p>
-        </div>
+        <Card className="w-full max-w-md">
+          <CardContent className="p-2">
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <ShieldAlert className="text-destructive" />
+                </EmptyMedia>
+                <EmptyTitle>Unauthorized kiosk link</EmptyTitle>
+                <EmptyDescription>
+                  This kiosk URL is missing or has an invalid access token. Please ask an
+                  administrator for the current kiosk link.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          </CardContent>
+        </Card>
       ) : (
         <AttendanceScanner
           mode="KIOSK"
           token={token}
-          title="Office Attendance Kiosk"
+          title="Office attendance kiosk"
           subtitle="Stand in front of the camera and verify your face to clock in or out."
           officeName={settings.officeName}
           geofenceEnabled={settings.geofenceEnabled}

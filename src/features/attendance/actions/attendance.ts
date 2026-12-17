@@ -17,10 +17,16 @@ import type { AudioCueType } from '@/lib/audio';
 import { verifyTimingSafeToken } from '@/lib/auth';
 import { decryptEmbedding } from '@/lib/crypto';
 import {
+  cosineSimilarity,
+  getFaceMinAntispoofScore,
+  getFaceMinLivenessScore,
   getFaceModelVersion,
+  getFaceSecondBestMargin,
+  getFaceSimilarityThreshold,
   matchFace1To1,
   matchFace1ToN,
   normalizeVector,
+  verifyMultiFrameEmbeddings,
   type CandidateEmployeeVectors,
 } from '@/lib/face';
 import { verifyOfficeLocation } from '@/features/attendance/services/geo';
@@ -54,7 +60,14 @@ const mapPunchOutcomeToCue = (
 const punchSchema = z.object({
   mode: z.enum(['KIOSK', 'PERSONAL']),
   token: z.string().min(1),
-  vector: z.array(z.number().finite()).min(64).max(2048),
+  vectors: z.array(z.array(z.number().finite()).min(64).max(2048)).min(2).max(5),
+  liveness: z.object({
+    realScore: z.number().min(0).max(1),
+    liveScore: z.number().min(0).max(1),
+    frameCount: z.number().int().min(2).max(20),
+    captureDurationMs: z.number().min(800).max(15000),
+    motionDelta: z.number().min(0),
+  }),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   accuracyMeters: z.number().min(0).max(100000).nullable().optional(),
@@ -96,8 +109,43 @@ export async function submitAttendancePunch(
 
   const settings = await getEffectiveOfficeSettings();
   const modelVersion = getFaceModelVersion();
-  const liveVector = normalizeVector(data.vector);
   const storeExactCoords = (process.env.STORE_EXACT_COORDINATES ?? 'false') === 'true';
+
+  // Strict server-side anti-spoofing, liveness, and multi-frame consistency checks
+  const minAntispoof = getFaceMinAntispoofScore();
+  const minLiveness = getFaceMinLivenessScore();
+
+  if (data.liveness.realScore < minAntispoof) {
+    return actionOk({
+      ok: false,
+      cueType: 'LIVENESS_FAILED',
+      message:
+        'Anti-spoofing check failed. Please use your live face — photos and screens are not accepted.',
+    });
+  }
+
+  if (data.liveness.liveScore < minLiveness || data.liveness.motionDelta < 0.0005) {
+    return actionOk({
+      ok: false,
+      cueType: 'LIVENESS_FAILED',
+      message: 'Liveness check failed. Look directly at the camera with natural movement.',
+    });
+  }
+
+  const multiFrame = verifyMultiFrameEmbeddings(data.vectors);
+  if (!multiFrame.valid) {
+    return actionOk({
+      ok: false,
+      cueType: 'LIVENESS_FAILED',
+      message:
+        multiFrame.reason === 'FROZEN_FRAMES'
+          ? 'Static or frozen image detected. Please present a live face to the camera.'
+          : 'Face changed during verification. Please hold steady and try again.',
+    });
+  }
+
+  const liveVector = multiFrame.averageVector;
+  const perFrameFloor = Math.max(0.5, getFaceSimilarityThreshold() - 0.05);
 
   if (data.mode === 'PERSONAL') {
     const [employee] = await db
@@ -164,7 +212,12 @@ export async function submitAttendancePunch(
     }
 
     const match = matchFace1To1(liveVector, compatibleVectors);
-    if (!match.matched) {
+    const allFramesMatch =
+      match.matched &&
+      multiFrame.normalizedVectors.every(
+        (vec) => matchFace1To1(vec, compatibleVectors, perFrameFloor).matched
+      );
+    if (!allFramesMatch) {
       return actionOk({
         ok: false,
         cueType: 'FACE_NOT_RECOGNIZED',
@@ -270,6 +323,17 @@ export async function submitAttendancePunch(
   }
 
   const empData = grouped.get(match.employeeId)!;
+  const allFramesMatchEmp = multiFrame.normalizedVectors.every(
+    (vec) => matchFace1To1(vec, empData.vectors, perFrameFloor).matched
+  );
+  if (!allFramesMatchEmp) {
+    return actionOk({
+      ok: false,
+      cueType: 'FACE_NOT_RECOGNIZED',
+      message: 'Verification was inconsistent across frames. Please hold steady and try again.',
+      distanceMeters: geo.distanceMeters,
+    });
+  }
   const punch = await resolveAndRecordPunch({
     employeeId: match.employeeId,
     punchSource: 'FACE_KIOSK',
@@ -507,4 +571,194 @@ export async function overrideAttendanceLog(
   revalidatePath('/admin/logs');
   revalidatePath('/admin');
   return actionOk({ success: true });
+}
+
+const testFaceSchema = z.object({
+  vector: z.array(z.number().finite()).min(64).max(2048),
+  realScore: z.number().min(0).max(1),
+  liveScore: z.number().min(0).max(1),
+});
+
+export interface FaceTestCandidateScore {
+  employeeId: number;
+  employeeCode: string;
+  name: string;
+  bestScore: number;
+  sampleCount: number;
+}
+
+export interface FaceTestResult {
+  wouldPassKiosk: boolean;
+  verdict: string;
+  blockReason:
+    | 'NONE'
+    | 'ANTISPOOF_FAILED'
+    | 'LIVENESS_FAILED'
+    | 'NO_ENROLLED_FACES'
+    | 'BELOW_THRESHOLD'
+    | 'AMBIGUOUS_MARGIN';
+  matchedEmployee: {
+    id: number;
+    employeeCode: string;
+    name: string;
+    score: number;
+  } | null;
+  topCandidates: FaceTestCandidateScore[];
+  thresholds: {
+    similarity: number;
+    margin: number;
+    minAntispoof: number;
+    minLiveness: number;
+  };
+  metrics: {
+    realScore: number;
+    liveScore: number;
+    bestScore: number;
+    secondBestScore: number;
+    marginDelta: number | null;
+    serverLatencyMs: number;
+    enrolledEmployeeCount: number;
+    totalEmbeddingsCount: number;
+  };
+}
+
+/**
+ * Admin-only dry-run face recognition & anti-spoofing diagnostic.
+ * Never writes to attendance_logs or audit_logs.
+ */
+export async function testFaceRecognition(
+  input: z.input<typeof testFaceSchema>
+): Promise<ActionResult<FaceTestResult>> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'Admin session required.');
+
+  const parsed = testFaceSchema.safeParse(input);
+  if (!parsed.success) {
+    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid face test input.');
+  }
+
+  const startedAt = performance.now();
+  const modelVersion = getFaceModelVersion();
+  const threshold = getFaceSimilarityThreshold();
+  const margin = getFaceSecondBestMargin();
+  const minAntispoof = getFaceMinAntispoofScore();
+  const minLiveness = getFaceMinLivenessScore();
+
+  const liveVector = normalizeVector(parsed.data.vector);
+
+  const rows = await db
+    .select({
+      employeeId: employeeTable.id,
+      employeeCode: employeeTable.employeeCode,
+      employeeName: employeeTable.name,
+      embeddingCiphertext: employeeFaceEmbeddingTable.embeddingCiphertext,
+      encryptionIv: employeeFaceEmbeddingTable.encryptionIv,
+      encryptionTag: employeeFaceEmbeddingTable.encryptionTag,
+      modelVersion: employeeFaceEmbeddingTable.modelVersion,
+    })
+    .from(employeeFaceEmbeddingTable)
+    .innerJoin(employeeTable, eq(employeeFaceEmbeddingTable.employeeId, employeeTable.id))
+    .where(eq(employeeTable.isActive, true));
+
+  const grouped = new Map<
+    number,
+    { employeeCode: string; name: string; vectors: number[][] }
+  >();
+  let totalEmbeddingsCount = 0;
+
+  for (const row of rows) {
+    if (row.modelVersion !== modelVersion) continue;
+    const vec = decryptEmbedding({
+      ciphertext: row.embeddingCiphertext,
+      iv: row.encryptionIv,
+      tag: row.encryptionTag,
+    });
+    totalEmbeddingsCount += 1;
+
+    const entry = grouped.get(row.employeeId) ?? {
+      employeeCode: row.employeeCode,
+      name: row.employeeName,
+      vectors: [],
+    };
+    entry.vectors.push(vec);
+    grouped.set(row.employeeId, entry);
+  }
+
+  const candidateScores: FaceTestCandidateScore[] = Array.from(grouped.entries())
+    .map(([employeeId, entry]) => {
+      let bestScore = -1;
+      for (const vec of entry.vectors) {
+        const sim = cosineSimilarity(liveVector, vec);
+        if (sim > bestScore) bestScore = sim;
+      }
+      return {
+        employeeId,
+        employeeCode: entry.employeeCode,
+        name: entry.name,
+        bestScore,
+        sampleCount: entry.vectors.length,
+      };
+    })
+    .sort((a, b) => b.bestScore - a.bestScore);
+
+  const best = candidateScores[0] ?? null;
+  const second = candidateScores[1] ?? null;
+  const bestScore = best?.bestScore ?? -1;
+  const secondBestScore = second?.bestScore ?? -1;
+  const marginDelta = best && second ? bestScore - secondBestScore : null;
+
+  let blockReason: FaceTestResult['blockReason'] = 'NONE';
+  let verdict = 'Would pass kiosk check-in';
+  let matchedEmployee: FaceTestResult['matchedEmployee'] = null;
+
+  if (parsed.data.realScore < minAntispoof) {
+    blockReason = 'ANTISPOOF_FAILED';
+    verdict = `Blocked: Anti-spoof (${Math.round(parsed.data.realScore * 100)}%) below ${Math.round(minAntispoof * 100)}%`;
+  } else if (parsed.data.liveScore < minLiveness) {
+    blockReason = 'LIVENESS_FAILED';
+    verdict = `Blocked: Liveness (${Math.round(parsed.data.liveScore * 100)}%) below ${Math.round(minLiveness * 100)}%`;
+  } else if (!best) {
+    blockReason = 'NO_ENROLLED_FACES';
+    verdict = 'No enrolled active employees found';
+  } else if (bestScore < threshold) {
+    blockReason = 'BELOW_THRESHOLD';
+    verdict = `Blocked: Best similarity (${Math.round(bestScore * 100)}%) below ${Math.round(threshold * 100)}%`;
+  } else if (marginDelta !== null && marginDelta < margin) {
+    blockReason = 'AMBIGUOUS_MARGIN';
+    verdict = `Blocked: Ambiguous margin (${Math.round(marginDelta * 100)}% < ${Math.round(margin * 100)}%)`;
+  } else {
+    matchedEmployee = {
+      id: best.employeeId,
+      employeeCode: best.employeeCode,
+      name: best.name,
+      score: best.bestScore,
+    };
+    verdict = `Matched ${best.name} (${Math.round(best.bestScore * 100)}%)`;
+  }
+
+  const serverLatencyMs = Math.round(performance.now() - startedAt);
+
+  return actionOk({
+    wouldPassKiosk: blockReason === 'NONE',
+    verdict,
+    blockReason,
+    matchedEmployee,
+    topCandidates: candidateScores.slice(0, 5),
+    thresholds: {
+      similarity: threshold,
+      margin,
+      minAntispoof,
+      minLiveness,
+    },
+    metrics: {
+      realScore: parsed.data.realScore,
+      liveScore: parsed.data.liveScore,
+      bestScore,
+      secondBestScore,
+      marginDelta,
+      serverLatencyMs,
+      enrolledEmployeeCount: grouped.size,
+      totalEmbeddingsCount,
+    },
+  });
 }
