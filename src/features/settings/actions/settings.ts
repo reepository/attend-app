@@ -41,6 +41,8 @@ const updateOfficeSettingsSchema = z.object({
     'SILENT_VISUAL_ONLY',
   ]),
   earlyClockoutPolicy: z.enum(['ALLOW_AND_FLAG', 'REQUIRE_ADMIN']),
+  spoofPolicy: z.enum(['STRICT_BLOCK', 'ALLOW_AND_FLAG']).default('ALLOW_AND_FLAG'),
+  minAntispoofPercent: z.coerce.number().int().min(30).max(95).default(65),
 });
 
 export async function updateOfficeSettings(
@@ -59,6 +61,8 @@ export async function updateOfficeSettings(
     allowedIpCidrs: formData.get('allowedIpCidrs') ?? undefined,
     audioMode: formData.get('audioMode'),
     earlyClockoutPolicy: formData.get('earlyClockoutPolicy'),
+    spoofPolicy: formData.get('spoofPolicy') ?? 'ALLOW_AND_FLAG',
+    minAntispoofPercent: formData.get('minAntispoofPercent') ?? 65,
   });
 
   if (!parsed.success) {
@@ -81,6 +85,8 @@ export async function updateOfficeSettings(
     allowedIpCidrs: parsed.data.allowedIpCidrs,
     audioMode: parsed.data.audioMode,
     earlyClockoutPolicy: parsed.data.earlyClockoutPolicy,
+    spoofPolicy: parsed.data.spoofPolicy,
+    minAntispoofScore: Number((parsed.data.minAntispoofPercent / 100).toFixed(2)),
     updatedAt: new Date(),
   };
 

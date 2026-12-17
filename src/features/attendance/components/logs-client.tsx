@@ -24,11 +24,16 @@ import {
   MoreHorizontal,
   Pencil,
   Settings2,
+  ShieldCheck,
   Timer,
   Users,
   XCircle,
 } from 'lucide-react';
-import { overrideAttendanceLog, reviewOvertime } from '@/features/attendance/actions/attendance';
+import {
+  overrideAttendanceLog,
+  reviewOvertime,
+  reviewSpoofFlag,
+} from '@/features/attendance/actions/attendance';
 import { useTableStorageState } from '@/hooks/use-table-storage-state';
 import { fetchApiJson } from '@/lib/api-client';
 import { formatFullDate, formatShortDate } from '@/lib/date';
@@ -113,6 +118,12 @@ export interface AttendanceLogViewRow {
   rawOvertimeMinutes: number | null;
   approvedOvertimeMinutes: number | null;
   overtimeStatus: string | null;
+  matchConfidence: number | null;
+  clockInAntispoofScore: number | null;
+  clockInLivenessScore: number | null;
+  clockOutAntispoofScore: number | null;
+  clockOutLivenessScore: number | null;
+  spoofReviewStatus: 'NONE' | 'FLAGGED' | 'APPROVED' | 'REJECTED' | null;
   punchSource: string | null;
   adminNote: string | null;
 }
@@ -144,6 +155,7 @@ const COLUMN_LABELS: Record<string, string> = {
   distance: 'Distance audit',
   status: 'Status',
   rawOvertimeMinutes: 'Overtime',
+  verification: 'Verification',
   actions: 'Actions',
 };
 
@@ -168,6 +180,7 @@ const STATUS_FILTER_OPTIONS: Record<string, string> = {
   CLOCKED_OUT: 'CLOCKED_OUT',
   MISSING_CLOCK_OUT: 'MISSING_CLOCK_OUT',
   EXCUSED: 'EXCUSED',
+  FLAGGED_SPOOF: 'Flagged (Spoof review)',
 };
 
 const OVERRIDE_STATUS_OPTIONS: Record<string, string> = {
@@ -209,6 +222,10 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
   const [feedback, setFeedback] = useState<{ text: string; isError: boolean } | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [pendingOvertime, setPendingOvertime] = useState<{
+    row: AttendanceLogViewRow;
+    decision: 'APPROVED' | 'REJECTED';
+  } | null>(null);
+  const [pendingSpoofReview, setPendingSpoofReview] = useState<{
     row: AttendanceLogViewRow;
     decision: 'APPROVED' | 'REJECTED';
   } | null>(null);
@@ -375,6 +392,24 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
       isError: false,
     });
     await invalidateAttendanceQueries();
+  };
+
+  const handleReviewSpoof = async (logId: number, decision: 'APPROVED' | 'REJECTED') => {
+    setBusyKey(`spoof-${logId}`);
+    setFeedback(null);
+    const { error: actionError } = await reviewSpoofFlag(logId, decision);
+    setBusyKey(null);
+
+    if (actionError) {
+      setFeedback({ text: actionError.message, isError: true });
+      return;
+    }
+
+    setFeedback({
+      text: `Verification ${decision === 'APPROVED' ? 'approved' : 'rejected'}.`,
+      isError: false,
+    });
+    await qc.invalidateQueries({ queryKey: ['attendance-logs'] });
   };
 
   const columns = useMemo<ColumnDef<AttendanceLogViewRow>[]>(
@@ -555,6 +590,72 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
         },
       },
       {
+        id: 'verification',
+        enableSorting: false,
+        header: () => (
+          <>
+            <ShieldCheck className="size-4 shrink-0" />
+            <span>Verification</span>
+          </>
+        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          if (!item.logId) {
+            return <span className="text-sm text-muted-foreground">—</span>;
+          }
+          if (item.punchSource === 'ADMIN_MANUAL') {
+            return <Badge variant="outline">Manual</Badge>;
+          }
+
+          const realScores = [item.clockInAntispoofScore, item.clockOutAntispoofScore].filter(
+            (v): v is number => v !== null && v !== undefined
+          );
+          const liveScores = [item.clockInLivenessScore, item.clockOutLivenessScore].filter(
+            (v): v is number => v !== null && v !== undefined
+          );
+
+          const lowestReal = realScores.length > 0 ? Math.min(...realScores) : null;
+          const lowestLive = liveScores.length > 0 ? Math.min(...liveScores) : null;
+          const realPct = lowestReal !== null ? Math.round(lowestReal * 100) : null;
+          const livePct = lowestLive !== null ? Math.round(lowestLive * 100) : null;
+          const matchPct =
+            item.matchConfidence !== null && item.matchConfidence !== undefined
+              ? Math.round(item.matchConfidence * 100)
+              : null;
+
+          const review = item.spoofReviewStatus ?? 'NONE';
+          const badgeVariant =
+            review === 'FLAGGED' || review === 'REJECTED'
+              ? 'destructive'
+              : review === 'APPROVED'
+                ? 'secondary'
+                : 'outline';
+          const badgeLabel =
+            review === 'FLAGGED'
+              ? `Flagged${realPct !== null ? ` · ${realPct}%` : ''}`
+              : review === 'REJECTED'
+                ? `Rejected${realPct !== null ? ` · ${realPct}%` : ''}`
+                : review === 'APPROVED'
+                  ? `Approved${realPct !== null ? ` · ${realPct}%` : ''}`
+                  : realPct !== null
+                    ? `Verified · ${realPct}%`
+                    : 'Verified';
+
+          return (
+            <div className="space-y-0.5">
+              <Badge variant={badgeVariant}>{badgeLabel}</Badge>
+              {(matchPct !== null || livePct !== null) && (
+                <div className="text-xs text-muted-foreground tabular-nums">
+                  {matchPct !== null ? `Match ${matchPct}%` : ''}
+                  {matchPct !== null && livePct !== null ? ' · ' : ''}
+                  {livePct !== null ? `Live ${livePct}%` : ''}
+                </div>
+              )}
+            </div>
+          );
+        },
+      },
+      {
         id: 'actions',
         enableSorting: false,
         header: () => (
@@ -566,6 +667,7 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
         cell: ({ row }) => {
           const item = row.original;
           const hasPendingOt = Boolean(item.logId && item.overtimeStatus === 'PENDING');
+          const hasFlaggedSpoof = Boolean(item.logId && item.spoofReviewStatus === 'FLAGGED');
 
           return (
             <div className="flex justify-end w-full">
@@ -589,6 +691,31 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
                     <Pencil className="size-4 text-muted-foreground" />
                     <span>Manual override</span>
                   </DropdownMenuItem>
+
+                  {hasFlaggedSpoof && item.logId && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        disabled={busyKey !== null}
+                        onClick={() =>
+                          setPendingSpoofReview({ row: item, decision: 'APPROVED' })
+                        }
+                      >
+                        <CheckCircle2 className="size-4 text-emerald-600" />
+                        <span>Approve verification</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        disabled={busyKey !== null}
+                        variant="destructive"
+                        onClick={() =>
+                          setPendingSpoofReview({ row: item, decision: 'REJECTED' })
+                        }
+                      >
+                        <XCircle className="size-4" />
+                        <span>Reject verification</span>
+                      </DropdownMenuItem>
+                    </>
+                  )}
 
                   {hasPendingOt && item.logId && (
                     <>
@@ -1022,6 +1149,38 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
           const { row, decision } = pendingOvertime;
           setPendingOvertime(null);
           await handleReviewOvertime(row.logId!, decision);
+        }}
+      />
+
+      <ConfirmDialog
+        open={pendingSpoofReview !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingSpoofReview(null);
+        }}
+        title={
+          pendingSpoofReview?.decision === 'APPROVED'
+            ? 'Approve flagged verification?'
+            : 'Reject flagged verification?'
+        }
+        description={
+          pendingSpoofReview
+            ? pendingSpoofReview.decision === 'APPROVED'
+              ? `Mark ${pendingSpoofReview.row.employeeName}'s flagged punch on ${formatFullDate(pendingSpoofReview.row.shiftDate)} as legitimately verified? This decision is recorded in the audit log.`
+              : `Mark ${pendingSpoofReview.row.employeeName}'s flagged punch on ${formatFullDate(pendingSpoofReview.row.shiftDate)} as rejected/invalid? This decision is recorded in the audit log.`
+            : ''
+        }
+        confirmLabel={
+          pendingSpoofReview?.decision === 'APPROVED'
+            ? 'Approve verification'
+            : 'Reject verification'
+        }
+        variant={pendingSpoofReview?.decision === 'REJECTED' ? 'destructive' : 'default'}
+        pending={busyKey !== null}
+        onConfirm={async () => {
+          if (!pendingSpoofReview?.row.logId) return;
+          const { row, decision } = pendingSpoofReview;
+          setPendingSpoofReview(null);
+          await handleReviewSpoof(row.logId!, decision);
         }}
       />
     </div>

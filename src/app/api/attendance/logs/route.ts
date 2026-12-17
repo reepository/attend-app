@@ -87,6 +87,8 @@ export async function GET(request: NextRequest) {
     statusFilter === 'EXCUSED'
   ) {
     baseConditions.push(eq(attendanceLogsTable.status, statusFilter));
+  } else if (statusFilter === 'FLAGGED_SPOOF') {
+    baseConditions.push(eq(attendanceLogsTable.spoofReviewStatus, 'FLAGGED'));
   }
 
   const empId = Number(employeeIdParam);
@@ -173,6 +175,12 @@ export async function GET(request: NextRequest) {
         rawOvertimeMinutes: attendanceLogsTable.rawOvertimeMinutes,
         approvedOvertimeMinutes: attendanceLogsTable.approvedOvertimeMinutes,
         overtimeStatus: attendanceLogsTable.overtimeStatus,
+        matchConfidence: attendanceLogsTable.matchConfidence,
+        clockInAntispoofScore: attendanceLogsTable.clockInAntispoofScore,
+        clockInLivenessScore: attendanceLogsTable.clockInLivenessScore,
+        clockOutAntispoofScore: attendanceLogsTable.clockOutAntispoofScore,
+        clockOutLivenessScore: attendanceLogsTable.clockOutLivenessScore,
+        spoofReviewStatus: attendanceLogsTable.spoofReviewStatus,
         punchSource: attendanceLogsTable.punchSource,
         adminNote: attendanceLogsTable.adminNote,
       })
@@ -220,6 +228,12 @@ export async function GET(request: NextRequest) {
     rawOvertimeMinutes: r.rawOvertimeMinutes,
     approvedOvertimeMinutes: r.approvedOvertimeMinutes,
     overtimeStatus: r.overtimeStatus,
+    matchConfidence: r.matchConfidence,
+    clockInAntispoofScore: r.clockInAntispoofScore,
+    clockInLivenessScore: r.clockInLivenessScore,
+    clockOutAntispoofScore: r.clockOutAntispoofScore,
+    clockOutLivenessScore: r.clockOutLivenessScore,
+    spoofReviewStatus: r.spoofReviewStatus,
     punchSource: r.punchSource,
     adminNote: r.adminNote,
   }));

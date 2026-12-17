@@ -15,6 +15,8 @@ export interface EffectiveOfficeSettings {
   audioMode: AudioMode;
   audioVolume: number;
   earlyClockoutPolicy: 'ALLOW_AND_FLAG' | 'REQUIRE_ADMIN';
+  spoofPolicy: 'STRICT_BLOCK' | 'ALLOW_AND_FLAG';
+  minAntispoofScore: number;
 }
 
 const parseEnvFloat = (val: string | undefined): number | null => {
@@ -50,6 +52,10 @@ export const getEffectiveOfficeSettings = async (): Promise<EffectiveOfficeSetti
   const envEarlyPolicy = (process.env.EARLY_CLOCKOUT_POLICY ?? 'ALLOW_AND_FLAG') as
     | 'ALLOW_AND_FLAG'
     | 'REQUIRE_ADMIN';
+  const envSpoofPolicy = (process.env.SPOOF_POLICY ?? 'ALLOW_AND_FLAG') as
+    | 'STRICT_BLOCK'
+    | 'ALLOW_AND_FLAG';
+  const envMinAntispoof = parseEnvFloat(process.env.FACE_MIN_ANTISPOOF_SCORE) ?? 0.65;
 
   if (!row) {
     return {
@@ -64,6 +70,8 @@ export const getEffectiveOfficeSettings = async (): Promise<EffectiveOfficeSetti
       audioMode: envAudioMode,
       audioVolume: envVolume,
       earlyClockoutPolicy: envEarlyPolicy,
+      spoofPolicy: envSpoofPolicy,
+      minAntispoofScore: envMinAntispoof,
     };
   }
 
@@ -79,6 +87,8 @@ export const getEffectiveOfficeSettings = async (): Promise<EffectiveOfficeSetti
     audioMode: row.audioMode ?? envAudioMode,
     audioVolume: envVolume,
     earlyClockoutPolicy: row.earlyClockoutPolicy ?? envEarlyPolicy,
+    spoofPolicy: row.spoofPolicy ?? envSpoofPolicy,
+    minAntispoofScore: row.minAntispoofScore ?? envMinAntispoof,
   };
 };
 

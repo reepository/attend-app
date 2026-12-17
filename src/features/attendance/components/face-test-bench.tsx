@@ -58,6 +58,7 @@ interface LiveTelemetry {
   faceCount: number;
   inferenceMs: number;
   fps: number;
+  numTensors: number;
   boxScore: number;
   realScore: number;
   rawRealScore: number;
@@ -92,6 +93,7 @@ const INITIAL_TELEMETRY: LiveTelemetry = {
   faceCount: 0,
   inferenceMs: 0,
   fps: 0,
+  numTensors: 0,
   boxScore: 0,
   realScore: 0,
   rawRealScore: 0,
@@ -107,14 +109,16 @@ export function FaceTestBench() {
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const humanRef = useRef<Human | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
+  const loopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isTestingRef = useRef(false);
   const showMeshRef = useRef(true);
   const autoTestRef = useRef(false);
   const lastAutoTestAtRef = useRef(0);
   const lastFrameTsRef = useRef(0);
+  const lastUiUpdateAtRef = useRef(0);
   const realWindowRef = useRef<number[]>([]);
   const liveWindowRef = useRef<number[]>([]);
+  const thresholdsRef = useRef({ minAntispoof: 0.65, minLiveness: 0.55 });
 
   const [cameraActive, setCameraActive] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -136,9 +140,9 @@ export function FaceTestBench() {
   }, [autoTest]);
 
   const stopCamera = useCallback(() => {
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
+    if (loopTimerRef.current !== null) {
+      clearTimeout(loopTimerRef.current);
+      loopTimerRef.current = null;
     }
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((t) => t.stop());
@@ -160,7 +164,7 @@ export function FaceTestBench() {
 
   useEffect(() => {
     return () => {
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      if (loopTimerRef.current !== null) clearTimeout(loopTimerRef.current);
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getTracks().forEach((t) => t.stop());
       }
@@ -174,6 +178,7 @@ export function FaceTestBench() {
       humanRef.current = new HumanCtor({
         modelBasePath: '/models/',
         cacheSensitivity: 0,
+        filter: { enabled: false },
         face: {
           enabled: true,
           detector: { enabled: true, maxDetected: 3, minConfidence: 0.7 },
@@ -190,6 +195,7 @@ export function FaceTestBench() {
         gesture: { enabled: false },
       });
       await humanRef.current.load();
+      await humanRef.current.warmup();
       setModelLoadMs(Math.round(performance.now() - loadStart));
 
       humanRef.current.draw.options.color = 'rgba(16, 185, 129, 0.85)';
@@ -205,6 +211,76 @@ export function FaceTestBench() {
     return humanRef.current;
   };
 
+  const submitFaceMatch = useCallback(
+    async (
+      face: Human['result']['face'][number],
+      clientMs: number
+    ) => {
+      if (isTestingRef.current) return;
+      if (!face.embedding || face.embedding.length === 0) {
+        setErrorMessage('No face embedding extracted. Center your face in good lighting and retry.');
+        return;
+      }
+
+      isTestingRef.current = true;
+      setTesting(true);
+      setErrorMessage(null);
+
+      try {
+        const rawReal = face.real ?? 0;
+        const rawLive = face.live ?? 0;
+        const realScore =
+          realWindowRef.current.length > 0
+            ? median([...realWindowRef.current, rawReal])
+            : rawReal;
+        const liveScore =
+          liveWindowRef.current.length > 0
+            ? median([...liveWindowRef.current, rawLive])
+            : rawLive;
+
+        const { data, error } = await testFaceRecognition({
+          vector: Array.from(face.embedding),
+          realScore,
+          liveScore,
+        });
+
+        if (error || !data) {
+          setErrorMessage(error?.message ?? 'Failed to run face match test.');
+          return;
+        }
+
+        setLastResult(data);
+        thresholdsRef.current = {
+          minAntispoof: data.thresholds.minAntispoof,
+          minLiveness: data.thresholds.minLiveness,
+        };
+        setHistory((prev) =>
+          [
+            {
+              id: `${Date.now()}-${Math.random()}`,
+              time: moment().format('HH:mm:ss'),
+              wouldPass: data.wouldPassKiosk,
+              verdict: data.verdict,
+              matchedName: data.matchedEmployee?.name ?? null,
+              bestScore: data.metrics.bestScore,
+              realScore: data.metrics.realScore,
+              liveScore: data.metrics.liveScore,
+              clientMs,
+              serverMs: data.metrics.serverLatencyMs,
+            },
+            ...prev,
+          ].slice(0, 10)
+        );
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : 'Unexpected test error.');
+      } finally {
+        isTestingRef.current = false;
+        setTesting(false);
+      }
+    },
+    []
+  );
+
   const runServerMatchTest = useCallback(async () => {
     if (isTestingRef.current || !videoRef.current || !mediaStreamRef.current) return;
     isTestingRef.current = true;
@@ -213,72 +289,35 @@ export function FaceTestBench() {
 
     try {
       const human = await getHuman();
+      // Stage 2: enable heavy faceres description model ONLY for this single match frame
+      if (human.config.face.description) human.config.face.description.enabled = true;
       const t0 = performance.now();
-      const res = await human.detect(videoRef.current, {
-        face: {
-          description: { enabled: true },
-          antispoof: { enabled: true },
-          liveness: { enabled: true },
-        },
-      });
+      const res = await human.detect(videoRef.current);
+      if (human.config.face.description) human.config.face.description.enabled = false;
       const clientMs = Math.round(performance.now() - t0);
-
       const face = res.face?.[0];
-      if (!face || !face.embedding || face.embedding.length === 0) {
-        setErrorMessage('No face embedding extracted. Center your face in good lighting and retry.');
+
+      isTestingRef.current = false;
+      setTesting(false);
+
+      if (!face) {
+        setErrorMessage('No face detected. Center your face in good lighting and retry.');
         return;
       }
 
-      const rawReal = face.real ?? 0;
-      const rawLive = face.live ?? 0;
-      const realScore =
-        realWindowRef.current.length > 0
-          ? median([...realWindowRef.current, rawReal])
-          : rawReal;
-      const liveScore =
-        liveWindowRef.current.length > 0
-          ? median([...liveWindowRef.current, rawLive])
-          : rawLive;
-
-      const { data, error } = await testFaceRecognition({
-        vector: Array.from(face.embedding),
-        realScore,
-        liveScore,
-      });
-
-      if (error || !data) {
-        setErrorMessage(error?.message ?? 'Failed to run face match test.');
-        return;
-      }
-
-      setLastResult(data);
-      setHistory((prev) =>
-        [
-          {
-            id: `${Date.now()}-${Math.random()}`,
-            time: moment().format('HH:mm:ss'),
-            wouldPass: data.wouldPassKiosk,
-            verdict: data.verdict,
-            matchedName: data.matchedEmployee?.name ?? null,
-            bestScore: data.metrics.bestScore,
-            realScore: data.metrics.realScore,
-            liveScore: data.metrics.liveScore,
-            clientMs,
-            serverMs: data.metrics.serverLatencyMs,
-          },
-          ...prev,
-        ].slice(0, 10)
-      );
+      await submitFaceMatch(face, clientMs);
     } catch (err) {
+      if (humanRef.current?.config.face.description) {
+        humanRef.current.config.face.description.enabled = false;
+      }
       setErrorMessage(err instanceof Error ? err.message : 'Unexpected test error.');
-    } finally {
       isTestingRef.current = false;
       setTesting(false);
     }
-  }, []);
+  }, [submitFaceMatch]);
 
   const startLoop = useCallback(() => {
-    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    if (loopTimerRef.current !== null) clearTimeout(loopTimerRef.current);
 
     const tick = async () => {
       const videoEl = videoRef.current;
@@ -295,19 +334,16 @@ export function FaceTestBench() {
 
         try {
           const human = await getHuman();
+          // Stage 1: lightweight gate only (detector + mesh + antispoof + liveness; skip heavy faceres)
+          if (human.config.face.description) human.config.face.description.enabled = false;
           const t0 = performance.now();
-          const result = await human.detect(videoEl, {
-            face: {
-              description: { enabled: false },
-              antispoof: { enabled: true },
-              liveness: { enabled: true },
-            },
-          });
+          const result = await human.detect(videoEl);
           const inferenceMs = Math.round(performance.now() - t0);
           const nowTs = performance.now();
           const delta = lastFrameTsRef.current ? nowTs - lastFrameTsRef.current : inferenceMs;
           lastFrameTsRef.current = nowTs;
           const fps = delta > 0 ? Math.min(60, Math.round(1000 / delta)) : 0;
+          const numTensors = human.tf?.memory?.().numTensors ?? 0;
 
           const ctx = canvasEl.getContext('2d');
           if (ctx) {
@@ -324,42 +360,67 @@ export function FaceTestBench() {
             realWindowRef.current = [...realWindowRef.current, rawReal].slice(-8);
             liveWindowRef.current = [...liveWindowRef.current, rawLive].slice(-8);
 
-            setTelemetry({
-              faceCount: result.face.length,
-              inferenceMs,
-              fps,
-              boxScore: face.boxScore ?? face.score ?? 0,
-              realScore: median(realWindowRef.current),
-              rawRealScore: rawReal,
-              liveScore: median(liveWindowRef.current),
-              rawLiveScore: rawLive,
-              faceSizePct: vw > 0 ? Math.round((face.box[2] / vw) * 100) : 0,
-              yawDeg: Math.round(((face.rotation?.angle?.yaw ?? 0) * 180) / Math.PI),
-              pitchDeg: Math.round(((face.rotation?.angle?.pitch ?? 0) * 180) / Math.PI),
-            });
+            const smoothedReal = median(realWindowRef.current);
+            const smoothedLive = median(liveWindowRef.current);
 
-            if (autoTestRef.current && nowTs - lastAutoTestAtRef.current >= 1800) {
+            if (nowTs - lastUiUpdateAtRef.current >= 200) {
+              lastUiUpdateAtRef.current = nowTs;
+              setTelemetry({
+                faceCount: result.face.length,
+                inferenceMs,
+                fps,
+                numTensors,
+                boxScore: face.boxScore ?? face.score ?? 0,
+                realScore: smoothedReal,
+                rawRealScore: rawReal,
+                liveScore: smoothedLive,
+                rawLiveScore: rawLive,
+                faceSizePct: vw > 0 ? Math.round((face.box[2] / vw) * 100) : 0,
+                yawDeg: Math.round(((face.rotation?.angle?.yaw ?? 0) * 180) / Math.PI),
+                pitchDeg: Math.round(((face.rotation?.angle?.pitch ?? 0) * 180) / Math.PI),
+              });
+            }
+
+            // Threshold-gated Stage 2: only extract embedding & call server once anti-spoof + liveness pass
+            const gatePassed =
+              realWindowRef.current.length >= 3 &&
+              smoothedReal >= thresholdsRef.current.minAntispoof &&
+              smoothedLive >= thresholdsRef.current.minLiveness;
+
+            if (
+              autoTestRef.current &&
+              gatePassed &&
+              nowTs - lastAutoTestAtRef.current >= 2500
+            ) {
               lastAutoTestAtRef.current = nowTs;
               await runServerMatchTest();
             }
           } else {
             realWindowRef.current = [];
             liveWindowRef.current = [];
-            setTelemetry({
-              ...INITIAL_TELEMETRY,
-              inferenceMs,
-              fps,
-            });
+            if (nowTs - lastUiUpdateAtRef.current >= 200) {
+              lastUiUpdateAtRef.current = nowTs;
+              setTelemetry({
+                ...INITIAL_TELEMETRY,
+                inferenceMs,
+                fps,
+                numTensors,
+              });
+            }
           }
         } catch {
           // Ignore transient frame errors
         }
       }
 
-      rafRef.current = requestAnimationFrame(tick);
+      if (mediaStreamRef.current) {
+        loopTimerRef.current = setTimeout(() => {
+          void tick();
+        }, 80);
+      }
     };
 
-    rafRef.current = requestAnimationFrame(tick);
+    void tick();
   }, [runServerMatchTest]);
 
   const handleStartCamera = async () => {
@@ -369,7 +430,7 @@ export function FaceTestBench() {
       const [, stream] = await Promise.all([
         getHuman(),
         navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 540 } },
+          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
           audio: false,
         }),
       ]);
@@ -412,7 +473,7 @@ export function FaceTestBench() {
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground tabular-nums">
             {cameraActive
-              ? `${telemetry.fps} FPS${modelLoadMs !== null ? ` · Loaded in ${modelLoadMs}ms` : ''}`
+              ? `${telemetry.fps} FPS · ${telemetry.numTensors} tensors${modelLoadMs !== null ? ` · Load ${modelLoadMs}ms` : ''}`
               : 'Start camera to measure FPS'}
           </CardContent>
         </Card>
@@ -609,7 +670,7 @@ export function FaceTestBench() {
             <span className="text-xs text-muted-foreground">
               {cameraActive
                 ? autoTest
-                  ? 'Auto-match running every 1.8s against enrolled embeddings.'
+                  ? `Auto-match armed: runs 1:N match only once anti-spoof ≥ ${antispoofThresholdPct}% & liveness ≥ ${livenessThresholdPct}%.`
                   : 'Click "Run 1:N match test" to evaluate the current frame on the server.'
                 : 'Uses the exact same models and thresholds as Kiosk mode.'}
             </span>

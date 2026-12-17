@@ -60,9 +60,6 @@ const SAMPLE_INTERVAL_MS = 220;
 const REQUIRED_SAMPLES = 4;
 const KIOSK_COOLDOWN_MS = 4500;
 
-const MIN_CLIENT_ANTISPOOF = 0.65;
-const MIN_CLIENT_LIVENESS = 0.55;
-const MIN_CLIENT_MOTION = 0.0005;
 const MIN_PIXEL_DIFF = 0.15;
 
 function median(values: number[]): number {
@@ -221,7 +218,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
   const cropCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const humanRef = useRef<Human | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
-  const overlayRafRef = useRef<number | null>(null);
+  const loopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isSubmittingRef = useRef(false);
   const coordsRef = useRef<{ lat: number; lng: number; accuracy: number } | null>(null);
 
@@ -354,9 +351,9 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
   }, []);
 
   const stopCamera = useCallback(() => {
-    if (overlayRafRef.current !== null) {
-      cancelAnimationFrame(overlayRafRef.current);
-      overlayRafRef.current = null;
+    if (loopTimerRef.current !== null) {
+      clearTimeout(loopTimerRef.current);
+      loopTimerRef.current = null;
     }
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((t) => t.stop());
@@ -381,7 +378,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
 
   useEffect(() => {
     return () => {
-      if (overlayRafRef.current !== null) cancelAnimationFrame(overlayRafRef.current);
+      if (loopTimerRef.current !== null) clearTimeout(loopTimerRef.current);
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getTracks().forEach((t) => t.stop());
       }
@@ -394,6 +391,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
       humanRef.current = new HumanCtor({
         modelBasePath: '/models/',
         cacheSensitivity: 0,
+        filter: { enabled: false },
         face: {
           enabled: true,
           detector: { enabled: true, maxDetected: 3, minConfidence: 0.75 },
@@ -410,6 +408,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
         gesture: { enabled: false },
       });
       await humanRef.current.load();
+      await humanRef.current.warmup();
 
       humanRef.current.draw.options.color = 'rgba(16, 185, 129, 0.85)';
       humanRef.current.draw.options.lineWidth = 1;
@@ -478,35 +477,6 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
           mode: props.audioMode,
           volume: props.audioVolume,
           spokenMessage: 'Static image detected. Please use your live face.',
-        });
-        return;
-      }
-
-      if (medianReal < MIN_CLIENT_ANTISPOOF) {
-        setResultBanner({
-          variant: 'error',
-          title: 'Anti-spoofing check failed',
-          detail:
-            'Photos, printed images, and phone screens are not accepted. Please use your live face.',
-        });
-        await playAttendanceCue('LIVENESS_FAILED', {
-          mode: props.audioMode,
-          volume: props.audioVolume,
-          spokenMessage: 'Spoofing detected. Photos and screens are not allowed.',
-        });
-        return;
-      }
-
-      if (medianLive < MIN_CLIENT_LIVENESS || motionDelta < MIN_CLIENT_MOTION) {
-        setResultBanner({
-          variant: 'warning',
-          title: 'Liveness check failed',
-          detail: 'Please look directly at the camera with natural movement or a blink.',
-        });
-        await playAttendanceCue('LIVENESS_FAILED', {
-          mode: props.audioMode,
-          volume: props.audioVolume,
-          spokenMessage: 'Liveness check failed. Please look naturally at the camera.',
         });
         return;
       }
@@ -637,10 +607,18 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
   };
 
   const startMeshOverlayLoop = () => {
-    if (overlayRafRef.current !== null) cancelAnimationFrame(overlayRafRef.current);
+    if (loopTimerRef.current !== null) clearTimeout(loopTimerRef.current);
     if (!cropCanvasRef.current) {
       cropCanvasRef.current = document.createElement('canvas');
     }
+
+    const scheduleNext = () => {
+      if (mediaStreamRef.current) {
+        loopTimerRef.current = setTimeout(() => {
+          void renderFrame();
+        }, 70);
+      }
+    };
 
     const renderFrame = async () => {
       const videoEl = videoRef.current;
@@ -659,20 +637,14 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
           const human = await getHuman();
           const nowTs = performance.now();
 
-          // Determine if we need a full anti-spoof + liveness + embedding sample on this frame
           const inCaptureWindow = isKiosk && captureStartRef.current !== null;
           const needSample =
             inCaptureWindow &&
             samplesRef.current.length < REQUIRED_SAMPLES &&
             nowTs - lastSampleAtRef.current >= SAMPLE_INTERVAL_MS;
 
-          const result = await human.detect(videoEl, {
-            face: {
-              description: { enabled: needSample },
-              antispoof: { enabled: needSample },
-              liveness: { enabled: needSample },
-            },
-          });
+          // Avoid per-frame config mutation in Human (prevents TFJS WebGL shader/tensor churn)
+          const result = await human.detect(videoEl);
 
           const ctx = overlayCanvas.getContext('2d');
           if (ctx) {
@@ -695,7 +667,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
                 kind: 'cooldown',
                 message: 'Please step back · Ready shortly',
               });
-              overlayRafRef.current = requestAnimationFrame(renderFrame);
+              scheduleNext();
               return;
             }
             if (waitingForFaceExitRef.current) {
@@ -704,7 +676,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
                 kind: 'cooldown',
                 message: 'Step away to reset for next check-in',
               });
-              overlayRafRef.current = requestAnimationFrame(renderFrame);
+              scheduleNext();
               return;
             }
           }
@@ -761,10 +733,10 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
         }
       }
 
-      overlayRafRef.current = requestAnimationFrame(renderFrame);
+      scheduleNext();
     };
 
-    overlayRafRef.current = requestAnimationFrame(renderFrame);
+    void renderFrame();
   };
 
   const handleToggleMute = async () => {
@@ -795,7 +767,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
       const [, stream] = await Promise.all([
         getHuman(),
         navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 540 } },
+          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
           audio: false,
         }),
       ]);
@@ -853,13 +825,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
         }
         setVerifyProgress(Math.round(((i + 1) / REQUIRED_SAMPLES) * 90));
 
-        const res = await human.detect(videoEl, {
-          face: {
-            description: { enabled: true },
-            antispoof: { enabled: true },
-            liveness: { enabled: true },
-          },
-        });
+        const res = await human.detect(videoEl);
         const quality = evaluateFaceQuality(res.face, vw, vh);
         if (!quality.ok) {
           setResultBanner({

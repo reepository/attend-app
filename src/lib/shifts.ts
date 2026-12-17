@@ -113,6 +113,9 @@ export interface PunchInput {
   now?: Date;
   punchSource: 'FACE_KIOSK' | 'FACE_PERSONAL' | 'ADMIN_MANUAL';
   matchConfidence?: number | null;
+  antispoofScore?: number | null;
+  livenessScore?: number | null;
+  flagForSpoofReview?: boolean;
   latitude?: number | null;
   longitude?: number | null;
   distanceMeters?: number | null;
@@ -221,6 +224,9 @@ export const resolveAndRecordPunch = async (
         clockOutLat: input.latitude ?? null,
         clockOutLng: input.longitude ?? null,
         clockOutDistanceMeters: input.distanceMeters ?? null,
+        clockOutAntispoofScore: input.antispoofScore ?? null,
+        clockOutLivenessScore: input.livenessScore ?? null,
+        ...(input.flagForSpoofReview ? { spoofReviewStatus: 'FLAGGED' as const } : {}),
         status: 'CLOCKED_OUT',
         regularMinutes: ot.regularMinutes,
         rawOvertimeMinutes: ot.rawOvertimeMinutes,
@@ -313,6 +319,9 @@ export const resolveAndRecordPunch = async (
       lateMinutes,
       overtimeStatus: 'NONE',
       matchConfidence: input.matchConfidence ?? null,
+      clockInAntispoofScore: input.antispoofScore ?? null,
+      clockInLivenessScore: input.livenessScore ?? null,
+      spoofReviewStatus: input.flagForSpoofReview ? 'FLAGGED' : 'NONE',
       punchSource: input.punchSource,
     });
 

@@ -54,6 +54,16 @@ export const shiftLocationOverrideEnum = pgEnum('shift_location_override', [
   'OFFICE',
   'REMOTE',
 ]);
+export const spoofPolicyEnum = pgEnum('spoof_policy', [
+  'STRICT_BLOCK',
+  'ALLOW_AND_FLAG',
+]);
+export const spoofReviewStatusEnum = pgEnum('spoof_review_status', [
+  'NONE',
+  'FLAGGED',
+  'APPROVED',
+  'REJECTED',
+]);
 
 export const adminTable = pgTable('admins', {
   id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
@@ -91,6 +101,8 @@ export const officeSettingTable = pgTable('officeSettings', {
   earlyClockoutPolicy: earlyClockoutPolicyEnum('early_clockout_policy')
     .default('ALLOW_AND_FLAG')
     .notNull(),
+  spoofPolicy: spoofPolicyEnum('spoof_policy').default('ALLOW_AND_FLAG').notNull(),
+  minAntispoofScore: real('min_antispoof_score').default(0.65).notNull(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });
 
@@ -181,6 +193,11 @@ export const attendanceLogsTable = pgTable('attendanceLogs', {
   approvedOvertimeMinutes: integer('approved_overtime_minutes').default(0),
   overtimeStatus: overtimeStatusEnum('overtime_status'),
   matchConfidence: real('match_confidence'),
+  clockInAntispoofScore: real('clock_in_antispoof_score'),
+  clockInLivenessScore: real('clock_in_liveness_score'),
+  clockOutAntispoofScore: real('clock_out_antispoof_score'),
+  clockOutLivenessScore: real('clock_out_liveness_score'),
+  spoofReviewStatus: spoofReviewStatusEnum('spoof_review_status').default('NONE').notNull(),
   punchSource: punchSourceEnum('punch_source'),
   adminNote: text('admin_note'),
   createdAt: timestamp('created_at').defaultNow(),

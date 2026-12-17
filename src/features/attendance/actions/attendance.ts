@@ -112,10 +112,16 @@ export async function submitAttendancePunch(
   const storeExactCoords = (process.env.STORE_EXACT_COORDINATES ?? 'false') === 'true';
 
   // Strict server-side anti-spoofing, liveness, and multi-frame consistency checks
-  const minAntispoof = getFaceMinAntispoofScore();
+  const minAntispoof = settings.minAntispoofScore ?? getFaceMinAntispoofScore();
   const minLiveness = getFaceMinLivenessScore();
+  const HARD_SPOOF_FLOOR = 0.3;
 
-  if (data.liveness.realScore < minAntispoof) {
+  const isObviousSpoof = data.liveness.realScore < HARD_SPOOF_FLOOR;
+  const isBelowAntispoof = data.liveness.realScore < minAntispoof;
+  const isBelowLiveness =
+    data.liveness.liveScore < minLiveness || data.liveness.motionDelta < 0.0005;
+
+  if (isObviousSpoof || (settings.spoofPolicy === 'STRICT_BLOCK' && isBelowAntispoof)) {
     return actionOk({
       ok: false,
       cueType: 'LIVENESS_FAILED',
@@ -124,13 +130,16 @@ export async function submitAttendancePunch(
     });
   }
 
-  if (data.liveness.liveScore < minLiveness || data.liveness.motionDelta < 0.0005) {
+  if (settings.spoofPolicy === 'STRICT_BLOCK' && isBelowLiveness) {
     return actionOk({
       ok: false,
       cueType: 'LIVENESS_FAILED',
       message: 'Liveness check failed. Look directly at the camera with natural movement.',
     });
   }
+
+  const flagForSpoofReview =
+    settings.spoofPolicy === 'ALLOW_AND_FLAG' && (isBelowAntispoof || isBelowLiveness);
 
   const multiFrame = verifyMultiFrameEmbeddings(data.vectors);
   if (!multiFrame.valid) {
@@ -230,6 +239,9 @@ export async function submitAttendancePunch(
       employeeId: employee.id,
       punchSource: 'FACE_PERSONAL',
       matchConfidence: match.bestScore,
+      antispoofScore: data.liveness.realScore,
+      livenessScore: data.liveness.liveScore,
+      flagForSpoofReview,
       latitude: storeExactCoords ? data.latitude : null,
       longitude: storeExactCoords ? data.longitude : null,
       distanceMeters: geo.distanceMeters,
@@ -338,6 +350,9 @@ export async function submitAttendancePunch(
     employeeId: match.employeeId,
     punchSource: 'FACE_KIOSK',
     matchConfidence: match.bestScore,
+    antispoofScore: data.liveness.realScore,
+    livenessScore: data.liveness.liveScore,
+    flagForSpoofReview,
     latitude: storeExactCoords ? data.latitude : null,
     longitude: storeExactCoords ? data.longitude : null,
     distanceMeters: geo.distanceMeters,
@@ -638,10 +653,11 @@ export async function testFaceRecognition(
   }
 
   const startedAt = performance.now();
+  const settings = await getEffectiveOfficeSettings();
   const modelVersion = getFaceModelVersion();
   const threshold = getFaceSimilarityThreshold();
   const margin = getFaceSecondBestMargin();
-  const minAntispoof = getFaceMinAntispoofScore();
+  const minAntispoof = settings.minAntispoofScore ?? getFaceMinAntispoofScore();
   const minLiveness = getFaceMinLivenessScore();
 
   const liveVector = normalizeVector(parsed.data.vector);
@@ -761,4 +777,55 @@ export async function testFaceRecognition(
       totalEmbeddingsCount,
     },
   });
+}
+
+const reviewSpoofSchema = z.object({
+  logId: z.coerce.number().int().positive(),
+  decision: z.enum(['APPROVED', 'REJECTED']),
+});
+
+export async function reviewSpoofFlag(
+  logId: number,
+  decision: 'APPROVED' | 'REJECTED'
+): Promise<ActionResult<{ success: true }>> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'Admin session required.');
+
+  const parsed = reviewSpoofSchema.safeParse({ logId, decision });
+  if (!parsed.success) {
+    return actionErr('BAD_REQUEST', parsed.error.issues[0]?.message ?? 'Invalid spoof review.');
+  }
+
+  const [existing] = await db
+    .select({ id: attendanceLogsTable.id })
+    .from(attendanceLogsTable)
+    .where(eq(attendanceLogsTable.id, parsed.data.logId))
+    .limit(1);
+
+  if (!existing) {
+    return actionErr('NOT_FOUND', 'Attendance log not found.');
+  }
+
+  await db
+    .update(attendanceLogsTable)
+    .set({
+      spoofReviewStatus: parsed.data.decision,
+      updatedAt: new Date(),
+    })
+    .where(eq(attendanceLogsTable.id, existing.id));
+
+  await db.insert(auditLogsTable).values({
+    actorAdminId: admin.id,
+    action: 'OVERRIDE_ATTENDANCE',
+    targetType: 'attendance_log',
+    targetId: String(existing.id),
+    metadata: {
+      type: 'SPOOF_REVIEW',
+      decision: parsed.data.decision,
+    },
+  });
+
+  revalidatePath('/admin/logs');
+  revalidatePath('/admin');
+  return actionOk({ success: true });
 }

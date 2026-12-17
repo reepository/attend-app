@@ -83,6 +83,11 @@ const EARLY_CLOCKOUT_OPTIONS: Record<EffectiveOfficeSettings['earlyClockoutPolic
   REQUIRE_ADMIN: 'Require Admin Override',
 };
 
+const SPOOF_POLICY_OPTIONS: Record<EffectiveOfficeSettings['spoofPolicy'], string> = {
+  ALLOW_AND_FLAG: 'Allow & Flag for Review',
+  STRICT_BLOCK: 'Strict Block (Reject Immediately)',
+};
+
 export function SettingsClient() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -101,6 +106,9 @@ export function SettingsClient() {
   const [audioMode, setAudioMode] = useState<EffectiveOfficeSettings['audioMode']>('CHIMES_ONLY');
   const [earlyClockoutPolicy, setEarlyClockoutPolicy] =
     useState<EffectiveOfficeSettings['earlyClockoutPolicy']>('ALLOW_AND_FLAG');
+  const [spoofPolicy, setSpoofPolicy] =
+    useState<EffectiveOfficeSettings['spoofPolicy']>('ALLOW_AND_FLAG');
+  const [minAntispoofPercent, setMinAntispoofPercent] = useState('65');
   const [geofenceEnabled, setGeofenceEnabled] = useState(true);
 
   const [geoStatus, setGeoStatus] = useState('');
@@ -125,6 +133,8 @@ export function SettingsClient() {
     setAllowedIpCidrs(s.allowedIpCidrs);
     setAudioMode(s.audioMode);
     setEarlyClockoutPolicy(s.earlyClockoutPolicy);
+    setSpoofPolicy(s.spoofPolicy);
+    setMinAntispoofPercent(String(Math.round(s.minAntispoofScore * 100)));
     setGeofenceEnabled(s.geofenceEnabled);
   }, [data]);
 
@@ -170,6 +180,8 @@ export function SettingsClient() {
     fd.set('allowedIpCidrs', allowedIpCidrs);
     fd.set('audioMode', audioMode);
     fd.set('earlyClockoutPolicy', earlyClockoutPolicy);
+    fd.set('spoofPolicy', spoofPolicy);
+    fd.set('minAntispoofPercent', minAntispoofPercent);
     if (geofenceEnabled) {
       fd.set('geofenceEnabled', 'true');
     }
@@ -465,6 +477,56 @@ export function SettingsClient() {
                         </SelectGroup>
                       </SelectContent>
                     </Select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="spoofPolicy">Anti-spoofing policy</Label>
+                    <Select
+                      items={SPOOF_POLICY_OPTIONS}
+                      value={spoofPolicy}
+                      onValueChange={(val) => {
+                        if (val) {
+                          setSpoofPolicy(val as EffectiveOfficeSettings['spoofPolicy']);
+                        }
+                      }}
+                    >
+                      <SelectTrigger id="spoofPolicy" className="h-9 w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          {Object.entries(SPOOF_POLICY_OPTIONS).map(([val, label]) => (
+                            <SelectItem key={val} value={val}>
+                              {label}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Allow &amp; Flag still blocks frozen frames and obvious spoofs (&lt;30%), while
+                      flagging borderline scores for admin review in Logs.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor="minAntispoofPercent">Anti-spoof threshold (%)</Label>
+                    <Input
+                      id="minAntispoofPercent"
+                      name="minAntispoofPercent"
+                      type="number"
+                      min={30}
+                      max={95}
+                      value={minAntispoofPercent}
+                      onChange={(e) => setMinAntispoofPercent(e.target.value)}
+                      required
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Punches scoring below this percentage are flagged or blocked depending on
+                      policy (recommended: 60–70%).
+                    </p>
                   </div>
                 </div>
 
