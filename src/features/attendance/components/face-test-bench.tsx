@@ -12,16 +12,20 @@ import {
   FlaskConical,
   Gauge,
   Loader2,
+  RefreshCw,
   ScanFace,
   ShieldAlert,
   ShieldCheck,
   Trash2,
   Users,
 } from 'lucide-react';
+import type { FaceTestCandidateScore, FaceTestResult } from '@/features/attendance/actions/attendance';
+import { cosineSimilarity, normalizeVector } from '@/lib/face';
 import {
-  testFaceRecognition,
-  type FaceTestResult,
-} from '@/features/attendance/actions/attendance';
+  loadAndRefreshFaceCache,
+  syncFaceCache,
+  type FaceCachePayload,
+} from '@/lib/face-cache-db';
 import { loadHumanConstructor } from '@/lib/load-human';
 import { cn } from '@/lib/utils';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -119,10 +123,13 @@ export function FaceTestBench() {
   const realWindowRef = useRef<number[]>([]);
   const liveWindowRef = useRef<number[]>([]);
   const thresholdsRef = useRef({ minAntispoof: 0.65, minLiveness: 0.55 });
+  const faceCacheRef = useRef<FaceCachePayload | null>(null);
 
   const [cameraActive, setCameraActive] = useState(false);
   const [starting, setStarting] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [syncingCache, setSyncingCache] = useState(false);
+  const [cachedCount, setCachedCount] = useState<number | null>(null);
   const [modelLoadMs, setModelLoadMs] = useState<number | null>(null);
   const [showMesh, setShowMesh] = useState(true);
   const [autoTest, setAutoTest] = useState(false);
@@ -138,6 +145,52 @@ export function FaceTestBench() {
   useEffect(() => {
     autoTestRef.current = autoTest;
   }, [autoTest]);
+
+  // Load face catalog from IndexedDB immediately and refresh in background
+  useEffect(() => {
+    let active = true;
+    setSyncingCache(true);
+    void loadAndRefreshFaceCache({
+      mode: 'ADMIN',
+      onUpdate: (payload) => {
+        if (!active) return;
+        faceCacheRef.current = payload;
+        setCachedCount(payload.employees.length);
+        thresholdsRef.current = {
+          minAntispoof: payload.thresholds.minAntispoof,
+          minLiveness: payload.thresholds.minLiveness,
+        };
+      },
+    })
+      .catch(() => {
+        // Keep existing cache if offline
+      })
+      .finally(() => {
+        if (active) setSyncingCache(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSyncCache = async () => {
+    setSyncingCache(true);
+    setErrorMessage(null);
+    try {
+      const fresh = await syncFaceCache({ mode: 'ADMIN' });
+      faceCacheRef.current = fresh;
+      setCachedCount(fresh.employees.length);
+      thresholdsRef.current = {
+        minAntispoof: fresh.thresholds.minAntispoof,
+        minLiveness: fresh.thresholds.minLiveness,
+      };
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to sync face cache.');
+    } finally {
+      setSyncingCache(false);
+    }
+  };
 
   const stopCamera = useCallback(() => {
     if (loopTimerRef.current !== null) {
@@ -227,6 +280,13 @@ export function FaceTestBench() {
       setErrorMessage(null);
 
       try {
+        let cache = faceCacheRef.current;
+        if (!cache) {
+          cache = await syncFaceCache({ mode: 'ADMIN' });
+          faceCacheRef.current = cache;
+          setCachedCount(cache.employees.length);
+        }
+
         const rawReal = face.real ?? 0;
         const rawLive = face.live ?? 0;
         const realScore =
@@ -238,16 +298,90 @@ export function FaceTestBench() {
             ? median([...liveWindowRef.current, rawLive])
             : rawLive;
 
-        const { data, error } = await testFaceRecognition({
-          vector: Array.from(face.embedding),
-          realScore,
-          liveScore,
-        });
+        // Instant local 1:N cosine similarity match against IndexedDB cache (< 1ms)
+        const matchStart = performance.now();
+        const liveVector = normalizeVector(Array.from(face.embedding));
+        const { similarity, margin, minAntispoof, minLiveness } = cache.thresholds;
 
-        if (error || !data) {
-          setErrorMessage(error?.message ?? 'Failed to run face match test.');
-          return;
+        let totalEmbeddingsCount = 0;
+        const candidateScores: FaceTestCandidateScore[] = cache.employees
+          .map((emp) => {
+            totalEmbeddingsCount += emp.vectors.length;
+            let bestScore = -1;
+            for (const vec of emp.vectors) {
+              const sim = cosineSimilarity(liveVector, vec);
+              if (sim > bestScore) bestScore = sim;
+            }
+            return {
+              employeeId: emp.id,
+              employeeCode: emp.employeeCode,
+              name: emp.name,
+              bestScore,
+              sampleCount: emp.vectors.length,
+            };
+          })
+          .sort((a, b) => b.bestScore - a.bestScore);
+
+        const best = candidateScores[0] ?? null;
+        const second = candidateScores[1] ?? null;
+        const bestScore = best?.bestScore ?? -1;
+        const secondBestScore = second?.bestScore ?? -1;
+        const marginDelta = best && second ? bestScore - secondBestScore : null;
+
+        let blockReason: FaceTestResult['blockReason'] = 'NONE';
+        let verdict = 'Would pass kiosk check-in';
+        let matchedEmployee: FaceTestResult['matchedEmployee'] = null;
+
+        if (realScore < minAntispoof) {
+          blockReason = 'ANTISPOOF_FAILED';
+          verdict = `Blocked: Anti-spoof (${Math.round(realScore * 100)}%) below ${Math.round(minAntispoof * 100)}%`;
+        } else if (liveScore < minLiveness) {
+          blockReason = 'LIVENESS_FAILED';
+          verdict = `Blocked: Liveness (${Math.round(liveScore * 100)}%) below ${Math.round(minLiveness * 100)}%`;
+        } else if (!best) {
+          blockReason = 'NO_ENROLLED_FACES';
+          verdict = 'No enrolled active employees found';
+        } else if (bestScore < similarity) {
+          blockReason = 'BELOW_THRESHOLD';
+          verdict = `Blocked: Best similarity (${Math.round(bestScore * 100)}%) below ${Math.round(similarity * 100)}%`;
+        } else if (marginDelta !== null && marginDelta < margin) {
+          blockReason = 'AMBIGUOUS_MARGIN';
+          verdict = `Blocked: Ambiguous margin (${Math.round(marginDelta * 100)}% < ${Math.round(margin * 100)}%)`;
+        } else {
+          matchedEmployee = {
+            id: best.employeeId,
+            employeeCode: best.employeeCode,
+            name: best.name,
+            score: best.bestScore,
+          };
+          verdict = `Matched ${best.name} (${Math.round(best.bestScore * 100)}%)`;
         }
+
+        const localMatchMs = Math.max(0, Math.round((performance.now() - matchStart) * 10) / 10);
+
+        const data: FaceTestResult = {
+          wouldPassKiosk: blockReason === 'NONE',
+          verdict,
+          blockReason,
+          matchedEmployee,
+          topCandidates: candidateScores.slice(0, 5),
+          thresholds: {
+            similarity,
+            margin,
+            minAntispoof,
+            minLiveness,
+          },
+          metrics: {
+            realScore,
+            liveScore,
+            bestScore,
+            secondBestScore,
+            marginDelta,
+            serverLatencyMs: localMatchMs,
+            enrolledEmployeeCount: cache.employees.length,
+            totalEmbeddingsCount,
+          },
+        };
 
         setLastResult(data);
         thresholdsRef.current = {
@@ -266,7 +400,7 @@ export function FaceTestBench() {
               realScore: data.metrics.realScore,
               liveScore: data.metrics.liveScore,
               clientMs,
-              serverMs: data.metrics.serverLatencyMs,
+              serverMs: localMatchMs,
             },
             ...prev,
           ].slice(0, 10)
@@ -724,20 +858,32 @@ export function FaceTestBench() {
           </CardFooter>
         </Card>
 
-        {/* Right: Server 1:N Match Breakdown */}
+        {/* Right: Local IndexedDB 1:N Match Breakdown */}
         <Card className="lg:col-span-5">
           <CardHeader className="border-b">
-            <CardTitle>1:N match breakdown</CardTitle>
+            <CardTitle>Local 1:N match breakdown</CardTitle>
             <CardDescription>
-              Server cosine similarity against all active enrolled employees.
+              Browser cosine similarity against IndexedDB-cached embeddings
+              {cachedCount !== null ? ` (${cachedCount} employees)` : ''}.
             </CardDescription>
-            {lastResult && (
-              <CardAction>
+            <CardAction className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                onClick={() => void handleSyncCache()}
+                disabled={syncingCache}
+                aria-label="Sync local face cache"
+                title="Sync local face cache"
+              >
+                <RefreshCw className={cn('size-4', syncingCache && 'animate-spin')} />
+              </Button>
+              {lastResult && (
                 <Badge variant={lastResult.wouldPassKiosk ? 'default' : 'destructive'}>
                   {lastResult.wouldPassKiosk ? 'Would pass' : 'Blocked'}
                 </Badge>
-              </CardAction>
-            )}
+              )}
+            </CardAction>
           </CardHeader>
 
           <CardContent className="space-y-4">
@@ -765,7 +911,7 @@ export function FaceTestBench() {
                   <div className="min-w-0 space-y-0.5">
                     <div className="text-sm font-medium text-foreground">{lastResult.verdict}</div>
                     <div className="text-xs text-muted-foreground tabular-nums">
-                      Server {lastResult.metrics.serverLatencyMs}ms ·{' '}
+                      Local match {lastResult.metrics.serverLatencyMs}ms ·{' '}
                       {lastResult.metrics.enrolledEmployeeCount} employees (
                       {lastResult.metrics.totalEmbeddingsCount} samples)
                       {lastResult.metrics.marginDelta !== null

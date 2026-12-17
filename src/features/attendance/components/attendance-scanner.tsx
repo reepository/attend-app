@@ -14,6 +14,7 @@ import {
   MapPin,
   Maximize2,
   Minimize2,
+  RefreshCw,
   ScanFace,
   ShieldCheck,
   Users,
@@ -31,6 +32,17 @@ import {
   type AudioMode,
 } from '@/lib/audio';
 import { formatFullDate } from '@/lib/date';
+import {
+  matchFace1To1,
+  matchFace1ToN,
+  verifyMultiFrameEmbeddings,
+  type CandidateEmployeeVectors,
+} from '@/lib/face';
+import {
+  loadAndRefreshFaceCache,
+  syncFaceCache,
+  type FaceCachePayload,
+} from '@/lib/face-cache-db';
 import { loadHumanConstructor } from '@/lib/load-human';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -228,10 +240,13 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
   const samplesRef = useRef<CapturedSample[]>([]);
   const cooldownUntilRef = useRef<number>(0);
   const waitingForFaceExitRef = useRef<boolean>(false);
+  const faceCacheRef = useRef<FaceCachePayload | null>(null);
 
   const [now, setNow] = useState<Date | null>(null);
   const [muted, setMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [cacheCount, setCacheCount] = useState<number | null>(null);
+  const [syncingCache, setSyncingCache] = useState(false);
   const [status, setStatus] = useState<AttendanceScannerInitialStatus | undefined>(
     props.initialStatus
   );
@@ -265,6 +280,48 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
   useEffect(() => {
     setMuted(getLocalMuteState());
   }, []);
+
+  // Load face embeddings from IndexedDB immediately and refresh in background
+  useEffect(() => {
+    let active = true;
+    setSyncingCache(true);
+    void loadAndRefreshFaceCache({
+      mode: props.mode,
+      token: props.token,
+      onUpdate: (payload) => {
+        if (!active) return;
+        faceCacheRef.current = payload;
+        setCacheCount(payload.employees.length);
+      },
+    })
+      .catch(() => {
+        // Keep existing cache if offline
+      })
+      .finally(() => {
+        if (active) setSyncingCache(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [props.mode, props.token]);
+
+  const handleSyncFaceCache = async () => {
+    setSyncingCache(true);
+    try {
+      const fresh = await syncFaceCache({ mode: props.mode, token: props.token });
+      faceCacheRef.current = fresh;
+      setCacheCount(fresh.employees.length);
+    } catch (err) {
+      setResultBanner({
+        variant: 'error',
+        title: 'Sync failed',
+        detail: err instanceof Error ? err.message : 'Unable to sync enrolled faces.',
+      });
+    } finally {
+      setSyncingCache(false);
+    }
+  };
 
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -481,10 +538,146 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
         return;
       }
 
+      // Local multi-frame consistency check (< 1ms in browser)
+      const multiFrame = verifyMultiFrameEmbeddings(samples.slice(0, 5).map((s) => s.embedding));
+      if (!multiFrame.valid) {
+        setResultBanner({
+          variant: 'warning',
+          title:
+            multiFrame.reason === 'FROZEN_FRAMES'
+              ? 'Static image detected'
+              : 'Face changed during scan',
+          detail:
+            multiFrame.reason === 'FROZEN_FRAMES'
+              ? 'Please present a live face to the camera.'
+              : 'Hold steady inside the oval and try again.',
+        });
+        await playAttendanceCue('LIVENESS_FAILED', {
+          mode: props.audioMode,
+          volume: props.audioVolume,
+        });
+        return;
+      }
+
+      // Ensure local IndexedDB face cache is loaded
+      let cache = faceCacheRef.current;
+      if (!cache) {
+        try {
+          cache = await syncFaceCache({ mode: props.mode, token: props.token });
+          faceCacheRef.current = cache;
+          setCacheCount(cache.employees.length);
+        } catch (err) {
+          setResultBanner({
+            variant: 'error',
+            title: 'Face database unavailable',
+            detail: err instanceof Error ? err.message : 'Unable to load enrolled faces.',
+          });
+          return;
+        }
+      }
+
+      if (cache.employees.length === 0) {
+        setResultBanner({
+          variant: 'warning',
+          title: 'No enrolled faces',
+          detail: 'Enroll employee face data in the admin panel first.',
+        });
+        await playAttendanceCue('FACE_NOT_RECOGNIZED', {
+          mode: props.audioMode,
+          volume: props.audioVolume,
+        });
+        return;
+      }
+
+      const similarityThreshold = cache.thresholds.similarity;
+      const marginThreshold = cache.thresholds.margin;
+      const perFrameFloor = Math.max(0.5, similarityThreshold - 0.05);
+
+      let matchedEmployeeId: number | null = null;
+      let bestScore = -1;
+
+      if (props.mode === 'PERSONAL') {
+        const emp = cache.employees[0];
+        const m1 = matchFace1To1(multiFrame.averageVector, emp.vectors, similarityThreshold);
+        const allMatch =
+          m1.matched &&
+          multiFrame.normalizedVectors.every(
+            (vec) => matchFace1To1(vec, emp.vectors, perFrameFloor).matched
+          );
+        if (!allMatch) {
+          setResultBanner({
+            variant: 'error',
+            title: 'Face not recognized',
+            detail: 'Please look directly at the camera in good lighting and retry.',
+          });
+          await playAttendanceCue('FACE_NOT_RECOGNIZED', {
+            mode: props.audioMode,
+            volume: props.audioVolume,
+            spokenMessage: 'Face not recognized, please try again.',
+          });
+          return;
+        }
+        matchedEmployeeId = emp.id;
+        bestScore = m1.bestScore;
+      } else {
+        const candidates: CandidateEmployeeVectors[] = cache.employees.map((e) => ({
+          employeeId: e.id,
+          vectors: e.vectors,
+        }));
+        const mN = matchFace1ToN(
+          multiFrame.averageVector,
+          candidates,
+          similarityThreshold,
+          marginThreshold
+        );
+        if (!mN.matched || mN.employeeId === null) {
+          const isAmbiguous = mN.reason === 'AMBIGUOUS_MARGIN';
+          setResultBanner({
+            variant: 'warning',
+            title: isAmbiguous ? 'Ambiguous face match' : 'Face not recognized',
+            detail: isAmbiguous
+              ? 'Please step forward alone and look directly at the camera.'
+              : 'Face not recognized. Please try again or contact an admin.',
+          });
+          await playAttendanceCue(isAmbiguous ? 'AMBIGUOUS_FACE' : 'FACE_NOT_RECOGNIZED', {
+            mode: props.audioMode,
+            volume: props.audioVolume,
+            spokenMessage: isAmbiguous
+              ? 'Ambiguous match, please step forward alone.'
+              : 'Face not recognized, please try again.',
+          });
+          return;
+        }
+
+        const matchedEmp = cache.employees.find((e) => e.id === mN.employeeId);
+        const allFramesMatch =
+          matchedEmp &&
+          multiFrame.normalizedVectors.every(
+            (vec) => matchFace1To1(vec, matchedEmp.vectors, perFrameFloor).matched
+          );
+
+        if (!allFramesMatch) {
+          setResultBanner({
+            variant: 'warning',
+            title: 'Inconsistent scan',
+            detail: 'Hold steady in front of the camera and try again.',
+          });
+          await playAttendanceCue('FACE_NOT_RECOGNIZED', {
+            mode: props.audioMode,
+            volume: props.audioVolume,
+          });
+          return;
+        }
+
+        matchedEmployeeId = mN.employeeId;
+        bestScore = mN.bestScore;
+      }
+
       const { data, error } = await submitAttendancePunch({
         mode: props.mode,
         token: props.token,
-        vectors: samples.slice(0, 5).map((s) => s.embedding),
+        matchedEmployeeId,
+        matchConfidence: Number(bestScore.toFixed(4)),
         liveness: {
           realScore: Number(medianReal.toFixed(4)),
           liveScore: Number(medianLive.toFixed(4)),
@@ -922,20 +1115,37 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
               </Button>
 
               {isKiosk && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-sm"
-                  onClick={handleToggleFullscreen}
-                  aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-                  title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-                >
-                  {isFullscreen ? (
-                    <Minimize2 className="size-4" />
-                  ) : (
-                    <Maximize2 className="size-4" />
-                  )}
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    onClick={() => void handleSyncFaceCache()}
+                    disabled={syncingCache}
+                    aria-label="Sync enrolled faces"
+                    title={
+                      cacheCount !== null
+                        ? `Sync faces (${cacheCount} cached locally)`
+                        : 'Sync enrolled faces'
+                    }
+                  >
+                    <RefreshCw className={cn('size-4', syncingCache && 'animate-spin')} />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    onClick={handleToggleFullscreen}
+                    aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                    title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                  >
+                    {isFullscreen ? (
+                      <Minimize2 className="size-4" />
+                    ) : (
+                      <Maximize2 className="size-4" />
+                    )}
+                  </Button>
+                </>
               )}
             </ButtonGroup>
           </CardAction>

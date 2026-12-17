@@ -23,11 +23,7 @@ import {
   getFaceModelVersion,
   getFaceSecondBestMargin,
   getFaceSimilarityThreshold,
-  matchFace1To1,
-  matchFace1ToN,
   normalizeVector,
-  verifyMultiFrameEmbeddings,
-  type CandidateEmployeeVectors,
 } from '@/lib/face';
 import { verifyOfficeLocation } from '@/features/attendance/services/geo';
 import { calculateOvertime } from '@/lib/overtime';
@@ -60,12 +56,13 @@ const mapPunchOutcomeToCue = (
 const punchSchema = z.object({
   mode: z.enum(['KIOSK', 'PERSONAL']),
   token: z.string().min(1),
-  vectors: z.array(z.array(z.number().finite()).min(64).max(2048)).min(2).max(5),
+  matchedEmployeeId: z.number().int().positive(),
+  matchConfidence: z.number().min(0).max(1),
   liveness: z.object({
     realScore: z.number().min(0).max(1),
     liveScore: z.number().min(0).max(1),
     frameCount: z.number().int().min(2).max(20),
-    captureDurationMs: z.number().min(800).max(15000),
+    captureDurationMs: z.number().min(400).max(15000),
     motionDelta: z.number().min(0),
   }),
   latitude: z.number().min(-90).max(90).nullable().optional(),
@@ -108,13 +105,21 @@ export async function submitAttendancePunch(
   }
 
   const settings = await getEffectiveOfficeSettings();
-  const modelVersion = getFaceModelVersion();
   const storeExactCoords = (process.env.STORE_EXACT_COORDINATES ?? 'false') === 'true';
 
-  // Strict server-side anti-spoofing, liveness, and multi-frame consistency checks
+  // Server-side anti-spoofing, liveness, and confidence threshold checks
+  const minSimilarity = getFaceSimilarityThreshold();
   const minAntispoof = settings.minAntispoofScore ?? getFaceMinAntispoofScore();
   const minLiveness = getFaceMinLivenessScore();
   const HARD_SPOOF_FLOOR = 0.3;
+
+  if (data.matchConfidence < minSimilarity) {
+    return actionOk({
+      ok: false,
+      cueType: 'FACE_NOT_RECOGNIZED',
+      message: 'Face confidence below threshold. Please look directly at the camera and retry.',
+    });
+  }
 
   const isObviousSpoof = data.liveness.realScore < HARD_SPOOF_FLOOR;
   const isBelowAntispoof = data.liveness.realScore < minAntispoof;
@@ -141,21 +146,6 @@ export async function submitAttendancePunch(
   const flagForSpoofReview =
     settings.spoofPolicy === 'ALLOW_AND_FLAG' && (isBelowAntispoof || isBelowLiveness);
 
-  const multiFrame = verifyMultiFrameEmbeddings(data.vectors);
-  if (!multiFrame.valid) {
-    return actionOk({
-      ok: false,
-      cueType: 'LIVENESS_FAILED',
-      message:
-        multiFrame.reason === 'FROZEN_FRAMES'
-          ? 'Static or frozen image detected. Please present a live face to the camera.'
-          : 'Face changed during verification. Please hold steady and try again.',
-    });
-  }
-
-  const liveVector = multiFrame.averageVector;
-  const perFrameFloor = Math.max(0.5, getFaceSimilarityThreshold() - 0.05);
-
   if (data.mode === 'PERSONAL') {
     const [employee] = await db
       .select({
@@ -168,7 +158,7 @@ export async function submitAttendancePunch(
       .where(eq(employeeTable.personalToken, data.token))
       .limit(1);
 
-    if (!employee || !employee.isActive) {
+    if (!employee || !employee.isActive || employee.id !== data.matchedEmployeeId) {
       return actionErr('UNAUTHORIZED', 'Invalid or deactivated personal check-in link.');
     }
 
@@ -196,49 +186,10 @@ export async function submitAttendancePunch(
       });
     }
 
-    const enrolledRows = await db
-      .select()
-      .from(employeeFaceEmbeddingTable)
-      .where(eq(employeeFaceEmbeddingTable.employeeId, employee.id));
-
-    const compatibleVectors = enrolledRows
-      .filter((r) => r.modelVersion === modelVersion)
-      .map((r) =>
-        decryptEmbedding({
-          ciphertext: r.embeddingCiphertext,
-          iv: r.encryptionIv,
-          tag: r.encryptionTag,
-        })
-      );
-
-    if (compatibleVectors.length === 0) {
-      return actionOk({
-        ok: false,
-        cueType: 'FACE_NOT_RECOGNIZED',
-        message: 'Face is not enrolled yet. Please contact an admin.',
-        distanceMeters: geo.distanceMeters,
-      });
-    }
-
-    const match = matchFace1To1(liveVector, compatibleVectors);
-    const allFramesMatch =
-      match.matched &&
-      multiFrame.normalizedVectors.every(
-        (vec) => matchFace1To1(vec, compatibleVectors, perFrameFloor).matched
-      );
-    if (!allFramesMatch) {
-      return actionOk({
-        ok: false,
-        cueType: 'FACE_NOT_RECOGNIZED',
-        message: 'Face not recognized. Please look directly at the camera and retry.',
-        distanceMeters: geo.distanceMeters,
-      });
-    }
-
     const punch = await resolveAndRecordPunch({
       employeeId: employee.id,
       punchSource: 'FACE_PERSONAL',
-      matchConfidence: match.bestScore,
+      matchConfidence: data.matchConfidence,
       antispoofScore: data.liveness.realScore,
       livenessScore: data.liveness.liveScore,
       flagForSpoofReview,
@@ -259,7 +210,7 @@ export async function submitAttendancePunch(
     });
   }
 
-  // KIOSK MODE (1:N)
+  // KIOSK MODE (browser-matched 1:N)
   const expectedKioskToken = process.env.KIOSK_ACCESS_TOKEN ?? '';
   if (!expectedKioskToken || !verifyTimingSafeToken(data.token, expectedKioskToken)) {
     return actionErr('UNAUTHORIZED', 'Invalid kiosk access token.');
@@ -283,73 +234,29 @@ export async function submitAttendancePunch(
     });
   }
 
-  const rows = await db
+  const [employee] = await db
     .select({
-      employeeId: employeeTable.id,
-      employeeName: employeeTable.name,
-      allowOffsite: employeeTable.allowOffsite,
-      embeddingCiphertext: employeeFaceEmbeddingTable.embeddingCiphertext,
-      encryptionIv: employeeFaceEmbeddingTable.encryptionIv,
-      encryptionTag: employeeFaceEmbeddingTable.encryptionTag,
-      modelVersion: employeeFaceEmbeddingTable.modelVersion,
+      id: employeeTable.id,
+      name: employeeTable.name,
+      isActive: employeeTable.isActive,
     })
-    .from(employeeFaceEmbeddingTable)
-    .innerJoin(employeeTable, eq(employeeFaceEmbeddingTable.employeeId, employeeTable.id))
-    .where(eq(employeeTable.isActive, true));
+    .from(employeeTable)
+    .where(eq(employeeTable.id, data.matchedEmployeeId))
+    .limit(1);
 
-  const grouped = new Map<number, { name: string; allowOffsite: boolean; vectors: number[][] }>();
-
-  for (const row of rows) {
-    if (row.modelVersion !== modelVersion) continue;
-    const vec = decryptEmbedding({
-      ciphertext: row.embeddingCiphertext,
-      iv: row.encryptionIv,
-      tag: row.encryptionTag,
-    });
-
-    const entry = grouped.get(row.employeeId) ?? {
-      name: row.employeeName,
-      allowOffsite: row.allowOffsite,
-      vectors: [],
-    };
-    entry.vectors.push(vec);
-    grouped.set(row.employeeId, entry);
-  }
-
-  const candidates: CandidateEmployeeVectors[] = Array.from(grouped.entries()).map(
-    ([employeeId, d]) => ({ employeeId, vectors: d.vectors })
-  );
-
-  const match = matchFace1ToN(liveVector, candidates);
-
-  if (!match.matched || match.employeeId === null) {
-    const isAmbiguous = match.reason === 'AMBIGUOUS_MARGIN';
-    return actionOk({
-      ok: false,
-      cueType: isAmbiguous ? 'AMBIGUOUS_FACE' : 'FACE_NOT_RECOGNIZED',
-      message: isAmbiguous
-        ? 'Ambiguous match. Please step forward alone and look at the camera.'
-        : 'Face not recognized. Please look directly at the camera and try again.',
-      distanceMeters: geo.distanceMeters,
-    });
-  }
-
-  const empData = grouped.get(match.employeeId)!;
-  const allFramesMatchEmp = multiFrame.normalizedVectors.every(
-    (vec) => matchFace1To1(vec, empData.vectors, perFrameFloor).matched
-  );
-  if (!allFramesMatchEmp) {
+  if (!employee || !employee.isActive) {
     return actionOk({
       ok: false,
       cueType: 'FACE_NOT_RECOGNIZED',
-      message: 'Verification was inconsistent across frames. Please hold steady and try again.',
+      message: 'Matched employee is inactive or not found. Please sync the face cache.',
       distanceMeters: geo.distanceMeters,
     });
   }
+
   const punch = await resolveAndRecordPunch({
-    employeeId: match.employeeId,
+    employeeId: employee.id,
     punchSource: 'FACE_KIOSK',
-    matchConfidence: match.bestScore,
+    matchConfidence: data.matchConfidence,
     antispoofScore: data.liveness.realScore,
     livenessScore: data.liveness.liveScore,
     flagForSpoofReview,
@@ -364,7 +271,7 @@ export async function submitAttendancePunch(
     message: punch.message,
     shiftName: punch.shiftName,
     timestamp: punch.timestamp ? punch.timestamp.toISOString() : undefined,
-    employeeName: empData.name,
+    employeeName: employee.name,
     distanceMeters: geo.distanceMeters,
     cueType: mapPunchOutcomeToCue(punch.action, punch.punctuality),
   });
