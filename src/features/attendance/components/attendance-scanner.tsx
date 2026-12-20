@@ -31,7 +31,7 @@ import {
   type AudioCueType,
   type AudioMode,
 } from '@/lib/audio';
-import { formatFullDate } from '@/lib/date';
+import { formatFullDate, formatShortDate } from '@/lib/date';
 import {
   matchFace1To1,
   matchFace1ToN,
@@ -467,12 +467,12 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
       await humanRef.current.load();
       await humanRef.current.warmup();
 
-      humanRef.current.draw.options.color = 'rgba(16, 185, 129, 0.85)';
-      humanRef.current.draw.options.lineWidth = 1;
-      humanRef.current.draw.options.pointSize = 1.5;
-      humanRef.current.draw.options.drawBoxes = true;
+      humanRef.current.draw.options.color = 'rgba(52, 211, 153, 0.35)';
+      humanRef.current.draw.options.lineWidth = 0.75;
+      humanRef.current.draw.options.pointSize = 1;
+      humanRef.current.draw.options.drawBoxes = false;
       humanRef.current.draw.options.drawLabels = false;
-      humanRef.current.draw.options.drawPoints = true;
+      humanRef.current.draw.options.drawPoints = false;
       humanRef.current.draw.options.drawPolygons = true;
       humanRef.current.draw.options.fillPolygons = false;
       humanRef.current.draw.options.useCurves = false;
@@ -878,7 +878,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
             resetCaptureWindow();
             setAlignment({ kind: quality.kind, message: quality.reason });
           } else if (!isKiosk) {
-            setAlignment({ kind: 'ready', message: 'Face aligned · Tap Verify' });
+            setAlignment({ kind: 'ready', message: 'Face aligned · Ready' });
           } else {
             // Kiosk hands-free 1.5s auto-verification
             if (captureStartRef.current === null) {
@@ -1076,42 +1076,30 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
       )}
     >
       <Card>
-        <CardHeader className="border-b">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-1.5">
+        <CardHeader className="block space-y-3 border-b">
+          {/* Top Utility Row */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <Badge variant="secondary" className="gap-1">
                 <ShieldCheck className="size-3.5" />
-                <span>{isKiosk ? 'Shared kiosk' : 'Personal check-in'}</span>
+                <span>{isKiosk ? 'Shared kiosk' : 'Personal'}</span>
               </Badge>
               <Badge variant="outline" className="gap-1 text-muted-foreground">
                 <MapPin className="size-3.5" />
-                <span>{props.officeName}</span>
+                <span className="truncate">{props.officeName}</span>
               </Badge>
             </div>
-            <CardTitle className="text-lg font-semibold tracking-tight">{props.title}</CardTitle>
-            <CardDescription>{props.subtitle}</CardDescription>
-          </div>
 
-          <CardAction className="flex flex-col items-end gap-2">
-            <div className="text-right">
-              <div className="text-xl font-semibold tracking-tight text-foreground tabular-nums">
-                {now ? moment(now).format('HH:mm:ss') : '--:--:--'}
-              </div>
-              <div className="text-xs text-muted-foreground">
-                {now ? formatFullDate(now) : '\u00A0'}
-              </div>
-            </div>
-
-            <ButtonGroup>
+            <ButtonGroup className="shrink-0">
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="icon-sm"
                 onClick={handleToggleMute}
                 aria-label={muted ? 'Unmute audio feedback' : 'Mute audio feedback'}
+                title={muted ? 'Muted' : 'Sound on'}
               >
                 {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
-                <span>{muted ? 'Muted' : 'Sound'}</span>
               </Button>
 
               {isKiosk && (
@@ -1148,15 +1136,35 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
                 </>
               )}
             </ButtonGroup>
-          </CardAction>
+          </div>
+
+          {/* Identity + Live Clock Row */}
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0 space-y-0.5">
+              <CardTitle className="truncate text-lg font-semibold tracking-tight">
+                {props.title}
+              </CardTitle>
+              <CardDescription className="truncate text-xs">{props.subtitle}</CardDescription>
+            </div>
+
+            <div className="shrink-0 text-right">
+              <div className="text-lg font-semibold tracking-tight text-foreground tabular-nums sm:text-xl">
+                {now ? moment(now).format('HH:mm:ss') : '--:--:--'}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                <span className="sm:hidden">{now ? formatShortDate(now) : '\u00A0'}</span>
+                <span className="hidden sm:inline">{now ? formatFullDate(now) : '\u00A0'}</span>
+              </div>
+            </div>
+          </div>
         </CardHeader>
 
-        <CardContent className="space-y-4">
-          {/* Status & Location Strip */}
+        <CardContent className="space-y-3">
+          {/* Compact Single-Line Status Strip */}
           <div className="divide-y divide-border rounded-lg border border-border bg-muted/40">
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-sm">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs sm:text-sm">
               <div className="flex min-w-0 items-center gap-2 text-muted-foreground">
-                <MapPin className="size-4 shrink-0" />
+                <MapPin className="size-3.5 shrink-0 sm:size-4" />
                 <span className="truncate">{gpsText}</span>
               </div>
               <Badge
@@ -1174,17 +1182,17 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
             </div>
 
             {status && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-sm">
+              <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs sm:text-sm">
                 <div className="flex min-w-0 items-center gap-2 text-foreground">
-                  <Clock className="size-4 shrink-0 text-muted-foreground" />
+                  <Clock className="size-3.5 shrink-0 text-muted-foreground sm:size-4" />
                   <span className="truncate font-medium">
                     {initState === 'CLOCKED_IN' &&
-                      `Clocked in · ${status.shiftName} (at ${status.clockInTime})`}
+                      `${status.shiftName} · In ${status.clockInTime}`}
                     {initState === 'CLOCKED_OUT' &&
-                      `Completed · ${status.shiftName} (In ${status.clockInTime ?? '—'} · Out ${status.clockOutTime ?? '—'})`}
+                      `${status.shiftName} · ${status.clockInTime ?? '—'}–${status.clockOutTime ?? '—'}`}
                     {initState === 'NOT_CLOCKED_IN' &&
-                      `Upcoming · ${status.shiftName} (${status.shiftWindow})`}
-                    {initState === 'NO_ACTIVE_SHIFT' && 'No active shift scheduled right now.'}
+                      `${status.shiftName} (${status.shiftWindow})`}
+                    {initState === 'NO_ACTIVE_SHIFT' && 'No active shift right now'}
                   </span>
                 </div>
                 <Badge
@@ -1225,7 +1233,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
           {/* Camera Viewport */}
           <div
             className={cn(
-              'relative aspect-video w-full overflow-hidden rounded-lg border border-border',
+              'relative aspect-4/3 w-full overflow-hidden rounded-lg border border-border sm:aspect-video',
               scannerStarted ? 'bg-zinc-950' : 'bg-muted/40'
             )}
           >
@@ -1258,7 +1266,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
                     </EmptyTitle>
                     <EmptyDescription>
                       {isKiosk
-                        ? 'Activate the camera once. Employees only need to look at the camera for 1.5s to verify automatically.'
+                        ? 'Activate the camera once. Employees only need to look at the camera to verify automatically.'
                         : 'Start your camera to verify your live face and record attendance.'}
                     </EmptyDescription>
                   </EmptyHeader>
@@ -1269,48 +1277,48 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
             {/* Live Framing Guide */}
             {scannerStarted && (
               <>
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center pt-5">
                   <div
                     className={cn(
-                      'h-[68%] aspect-3/4 rounded-[50%] border-2 transition-colors duration-200',
+                      'h-[62%] aspect-3/4 rounded-[50%] border-2 transition-colors duration-200',
                       alignment.kind === 'verifying'
-                        ? 'border-white shadow-[0_0_0_9999px_rgba(0,0,0,0.38)]'
+                        ? 'border-white shadow-[0_0_0_9999px_rgba(0,0,0,0.4)]'
                         : alignment.kind === 'locking' || alignment.kind === 'ready'
-                          ? 'border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.28)]'
+                          ? 'border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.3)]'
                           : alignment.kind === 'warn'
-                            ? 'border-amber-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]'
-                            : 'border-white/40 border-dashed shadow-[0_0_0_9999px_rgba(0,0,0,0.32)]'
+                            ? 'border-amber-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.38)]'
+                            : 'border-white/40 border-dashed shadow-[0_0_0_9999px_rgba(0,0,0,0.34)]'
                     )}
                   />
                 </div>
 
                 {/* Top Live Status Pill */}
-                <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2">
+                <div className="pointer-events-none absolute top-2.5 inset-x-3 flex justify-center">
                   <div
                     className={cn(
-                      'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium backdrop-blur-md',
+                      'inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap backdrop-blur-md',
                       alignment.kind === 'locking' || alignment.kind === 'ready'
-                        ? 'border-emerald-400/40 bg-emerald-950/75 text-emerald-100'
+                        ? 'border-emerald-400/40 bg-emerald-950/80 text-emerald-100'
                         : alignment.kind === 'warn'
-                          ? 'border-amber-400/40 bg-amber-950/75 text-amber-100'
+                          ? 'border-amber-400/40 bg-amber-950/80 text-amber-100'
                           : alignment.kind === 'verifying'
                             ? 'border-white/30 bg-black/80 text-white'
-                            : 'border-white/15 bg-black/65 text-white/85'
+                            : 'border-white/15 bg-black/70 text-white/90'
                     )}
                   >
                     {alignment.kind === 'verifying' || alignment.kind === 'locking' ? (
-                      <Loader2 className="size-3.5 animate-spin" />
+                      <Loader2 className="size-3.5 shrink-0 animate-spin" />
                     ) : alignment.kind === 'warn' ? (
-                      <Users className="size-3.5" />
+                      <Users className="size-3.5 shrink-0" />
                     ) : (
                       <span
                         className={cn(
-                          'size-2 rounded-full',
+                          'size-2 shrink-0 rounded-full',
                           alignment.kind === 'ready' ? 'bg-emerald-400' : 'bg-white/50'
                         )}
                       />
                     )}
-                    <span>{alignment.message}</span>
+                    <span className="truncate">{alignment.message}</span>
                   </div>
                 </div>
 
@@ -1333,13 +1341,13 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
           </div>
         </CardContent>
 
-        <CardFooter className="flex-col gap-3 sm:flex-row sm:justify-between">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <ShieldCheck className="size-4 shrink-0" />
+        <CardFooter className="flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <ShieldCheck className="size-3.5 shrink-0" />
             <span>
               {isKiosk && scannerStarted
-                ? 'Auto-verify active (1.5s) · Anti-spoofing & liveness enforced.'
-                : 'Anti-spoofing & liveness enforced — photos and videos are rejected.'}
+                ? 'Auto-verify active · Anti-spoofing & liveness on'
+                : 'Anti-spoofing & liveness active'}
             </span>
           </div>
 

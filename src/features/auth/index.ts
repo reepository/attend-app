@@ -5,4 +5,5 @@ export { FormIllustration } from './components/form-illustration';
 export { LogoutButton } from './components/logout-button';
 export { AdminStats } from './components/admin-stats';
 export { AdminsClient } from './components/admins-client';
+export { AuditLogsClient } from './components/audit-logs-client';
 export { CreateAdminDialog } from './components/create-admin-dialog';

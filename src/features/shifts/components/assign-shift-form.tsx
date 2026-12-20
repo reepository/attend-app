@@ -1,8 +1,10 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
+import moment from 'moment';
 import { useQueryClient } from '@tanstack/react-query';
 import { assignEmployeeShiftsBulk } from '@/features/shifts/actions/shifts';
+import { formatShortDate } from '@/lib/date';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -23,6 +25,19 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 
+const WEEKDAY_OPTIONS = [
+  { value: 1, label: 'Mon' },
+  { value: 2, label: 'Tue' },
+  { value: 3, label: 'Wed' },
+  { value: 4, label: 'Thu' },
+  { value: 5, label: 'Fri' },
+  { value: 6, label: 'Sat' },
+  { value: 0, label: 'Sun' },
+] as const;
+
+const WORKDAYS = [1, 2, 3, 4, 5];
+const ALL_DAYS = [1, 2, 3, 4, 5, 6, 0];
+
 export function AssignShiftForm({
   activeShifts,
   activeEmployees,
@@ -40,8 +55,38 @@ export function AssignShiftForm({
   const [locationOverride, setLocationOverride] = useState<'DEFAULT' | 'OFFICE' | 'REMOTE'>('DEFAULT');
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(todayStr);
+  const [selectedDays, setSelectedDays] = useState<number[]>(ALL_DAYS);
   const [pending, setPending] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; isError: boolean } | null>(null);
+
+  const toggleDay = (day: number) => {
+    setSelectedDays((prev) =>
+      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]
+    );
+  };
+
+  const applyRangePreset = (daysCount: number) => {
+    const start = moment(startDate, 'YYYY-MM-DD', true);
+    if (!start.isValid()) return;
+    setEndDate(start.clone().add(daysCount - 1, 'days').format('YYYY-MM-DD'));
+    if (daysCount >= 7 && selectedDays.length === 7) {
+      setSelectedDays(WORKDAYS);
+    }
+  };
+
+  const matchingDayCount = useMemo(() => {
+    const start = moment(startDate, 'YYYY-MM-DD', true);
+    const end = moment(endDate || startDate, 'YYYY-MM-DD', true);
+    if (!start.isValid() || !end.isValid() || end.isBefore(start)) return 0;
+    const allowed = new Set(selectedDays);
+    let count = 0;
+    const cursor = start.clone();
+    while (cursor.isSameOrBefore(end) && count < 100) {
+      if (allowed.has(cursor.day())) count += 1;
+      cursor.add(1, 'day');
+    }
+    return count;
+  }, [startDate, endDate, selectedDays]);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -178,32 +223,106 @@ export function AssignShiftForm({
               </Select>
             </FormField>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <FormField>
-                <FormLabel htmlFor="startDate">From date ({businessTz})</FormLabel>
-                <DatePicker
-                  id="startDate"
-                  name="startDate"
-                  value={startDate}
-                  onChange={(next) => {
-                    setStartDate(next);
-                    if (endDate && next > endDate) {
-                      setEndDate(next);
-                    }
-                  }}
-                />
-              </FormField>
+            <div className="space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <FormField>
+                  <FormLabel htmlFor="startDate">From date ({businessTz})</FormLabel>
+                  <DatePicker
+                    id="startDate"
+                    name="startDate"
+                    value={startDate}
+                    onChange={(next) => {
+                      setStartDate(next);
+                      if (endDate && next > endDate) {
+                        setEndDate(next);
+                      }
+                    }}
+                  />
+                </FormField>
 
-              <FormField>
-                <FormLabel htmlFor="endDate">To date (optional)</FormLabel>
-                <DatePicker
-                  id="endDate"
-                  name="endDate"
-                  value={endDate}
-                  onChange={setEndDate}
-                />
-              </FormField>
+                <FormField>
+                  <FormLabel htmlFor="endDate">To date</FormLabel>
+                  <DatePicker
+                    id="endDate"
+                    name="endDate"
+                    value={endDate}
+                    onChange={setEndDate}
+                  />
+                </FormField>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-muted-foreground mr-1">Quick range:</span>
+                {[
+                  { label: '1 day', days: 1 },
+                  { label: '1 week', days: 7 },
+                  { label: '2 weeks', days: 14 },
+                  { label: '4 weeks', days: 28 },
+                ].map((preset) => (
+                  <Button
+                    key={preset.label}
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    onClick={() => applyRangePreset(preset.days)}
+                  >
+                    {preset.label}
+                  </Button>
+                ))}
+              </div>
             </div>
+
+            <FormField>
+              <div className="flex items-center justify-between gap-2">
+                <FormLabel>Repeat on days</FormLabel>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setSelectedDays(WORKDAYS)}
+                  >
+                    Mon–Fri
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setSelectedDays(ALL_DAYS)}
+                  >
+                    Every day
+                  </Button>
+                </div>
+              </div>
+
+              {selectedDays.map((day) => (
+                <input key={day} type="hidden" name="daysOfWeek" value={day} />
+              ))}
+
+              <div className="grid grid-cols-7 gap-1.5 pt-1">
+                {WEEKDAY_OPTIONS.map((d) => {
+                  const active = selectedDays.includes(d.value);
+                  return (
+                    <Button
+                      key={d.value}
+                      type="button"
+                      variant={active ? 'default' : 'outline'}
+                      size="sm"
+                      onClick={() => toggleDay(d.value)}
+                      className="px-0"
+                    >
+                      {d.label}
+                    </Button>
+                  );
+                })}
+              </div>
+
+              <p className="pt-1 text-xs text-muted-foreground tabular-nums">
+                {matchingDayCount > 0
+                  ? `${matchingDayCount} matching ${matchingDayCount === 1 ? 'day' : 'days'} between ${formatShortDate(startDate)} and ${formatShortDate(endDate || startDate)}.`
+                  : 'Select at least one weekday matching your date range.'}
+              </p>
+            </FormField>
 
             <FormField>
               <FormLabel htmlFor="locationOverride">Location policy</FormLabel>
@@ -250,7 +369,12 @@ export function AssignShiftForm({
         </CardContent>
 
         <CardFooter>
-          <Button type="submit" form="assignShiftForm" disabled={pending} className="w-full">
+          <Button
+            type="submit"
+            form="assignShiftForm"
+            disabled={pending || matchingDayCount === 0}
+            className="w-full"
+          >
             {pending ? 'Assigning...' : 'Assign shift(s)'}
           </Button>
         </CardFooter>

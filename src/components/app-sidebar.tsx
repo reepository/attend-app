@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {
   FlaskConicalIcon,
+  HistoryIcon,
   HourglassIcon,
   LayoutDashboardIcon,
   LogsIcon,
@@ -66,6 +67,11 @@ export function AppSidebar({
             title: 'Admins',
             url: '/admin/admins',
             icon: <ShieldUserIcon />,
+          },
+          {
+            title: 'Audit Trail',
+            url: '/admin/audit-logs',
+            icon: <HistoryIcon />,
           },
         ]
       : []),

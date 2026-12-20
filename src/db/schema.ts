@@ -64,6 +64,16 @@ export const spoofReviewStatusEnum = pgEnum('spoof_review_status', [
   'APPROVED',
   'REJECTED',
 ]);
+export const employeeRequestTypeEnum = pgEnum('employee_request_type', [
+  'WFH',
+  'LEAVE',
+  'SICK',
+]);
+export const employeeRequestStatusEnum = pgEnum('employee_request_status', [
+  'PENDING',
+  'APPROVED',
+  'REJECTED',
+]);
 
 export const adminTable = pgTable('admins', {
   id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
@@ -211,5 +221,21 @@ export const auditLogsTable = pgTable('auditLogs', {
   targetType: text('target_type'),
   targetId: text('target_id'),
   metadata: jsonb('metadata'),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+export const employeeRequestsTable = pgTable('employeeRequests', {
+  id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+  employeeId: integer('employee_id')
+    .notNull()
+    .references(() => employeeTable.id, { onDelete: 'cascade' }),
+  type: employeeRequestTypeEnum('type').notNull(),
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date').notNull(),
+  reason: text('reason').notNull(),
+  status: employeeRequestStatusEnum('status').default('PENDING').notNull(),
+  reviewedByAdminId: integer('reviewed_by_admin_id').references(() => adminTable.id),
+  reviewNote: text('review_note'),
+  reviewedAt: timestamp('reviewed_at'),
   createdAt: timestamp('created_at').defaultNow(),
 });

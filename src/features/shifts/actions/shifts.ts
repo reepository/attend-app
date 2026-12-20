@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
-import { and, eq, gte, inArray, isNull } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import { db } from '@/db';
 import {
   attendanceLogsTable,
@@ -50,6 +50,7 @@ const assignBulkSchema = z.object({
     .transform((val) => val === 'true' || val === 'on'),
   maxOvertimeMinutes: z.coerce.number().int().min(0).max(720).default(180),
   locationOverride: z.enum(['DEFAULT', 'OFFICE', 'REMOTE']).default('DEFAULT'),
+  daysOfWeek: z.array(z.coerce.number().int().min(0).max(6)).nullish(),
 });
 
 export async function createShiftTemplate(formData: FormData): Promise<
@@ -213,6 +214,7 @@ export async function assignEmployeeShiftsBulk(formData: FormData): Promise<
 
   const rawEndDate = formData.get('endDate');
   const rawEmployeeIds = formData.getAll('employeeIds').filter(Boolean);
+  const rawDaysOfWeek = formData.getAll('daysOfWeek').filter(Boolean);
 
   const parsed = assignBulkSchema.safeParse({
     targetMode: formData.get('targetMode') ?? 'SELECTED',
@@ -223,6 +225,7 @@ export async function assignEmployeeShiftsBulk(formData: FormData): Promise<
     allowOvertime: formData.get('allowOvertime') ?? undefined,
     maxOvertimeMinutes: formData.get('maxOvertimeMinutes') ?? 180,
     locationOverride: formData.get('locationOverride') ?? 'DEFAULT',
+    daysOfWeek: rawDaysOfWeek.length > 0 ? rawDaysOfWeek : undefined,
   });
 
   if (!parsed.success) {
@@ -240,14 +243,25 @@ export async function assignEmployeeShiftsBulk(formData: FormData): Promise<
   const cursor = new Date(Date.UTC(sy, sm - 1, sd));
   const endCursor = new Date(Date.UTC(ey, em - 1, ed));
 
+  const allowedDays =
+    input.daysOfWeek && input.daysOfWeek.length > 0 ? new Set(input.daysOfWeek) : null;
+
   const dates: string[] = [];
-  const MAX_DAYS = 62;
+  const MAX_SPAN_DAYS = 93;
+  let scannedDays = 0;
   while (cursor.getTime() <= endCursor.getTime()) {
-    dates.push(cursor.toISOString().slice(0, 10));
-    if (dates.length > MAX_DAYS) {
-      return actionErr('BAD_REQUEST', `Date range cannot exceed ${MAX_DAYS} days at once.`);
+    scannedDays += 1;
+    if (scannedDays > MAX_SPAN_DAYS) {
+      return actionErr('BAD_REQUEST', `Date range cannot exceed ${MAX_SPAN_DAYS} days at once.`);
+    }
+    if (!allowedDays || allowedDays.has(cursor.getUTCDay())) {
+      dates.push(cursor.toISOString().slice(0, 10));
     }
     cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+
+  if (dates.length === 0) {
+    return actionErr('BAD_REQUEST', 'No dates in the selected range match the chosen weekdays.');
   }
 
   const [shift] = await db
@@ -332,6 +346,109 @@ export async function assignEmployeeShiftsBulk(formData: FormData): Promise<
     dayCount: dates.length,
     createdCount: inserted.length,
     skippedCount: rowsToInsert.length - inserted.length,
+  });
+}
+
+export async function copyPreviousWeekShifts(targetWeekStart: string): Promise<
+  ActionResult<{
+    success: true;
+    copiedCount: number;
+    skippedCount: number;
+    sourceCount: number;
+  }>
+> {
+  const admin = await getCurrentAdmin();
+  if (!admin) return actionErr('UNAUTHORIZED', 'You must be logged in as an admin.');
+
+  const parsedDate = z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Target week start must be YYYY-MM-DD')
+    .safeParse(targetWeekStart);
+  if (!parsedDate.success) {
+    return actionErr('BAD_REQUEST', parsedDate.error.issues[0]?.message ?? 'Invalid date.');
+  }
+
+  const addDaysIso = (iso: string, delta: number): string => {
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + delta));
+    return dt.toISOString().slice(0, 10);
+  };
+
+  const sourceWeekStart = addDaysIso(parsedDate.data, -7);
+  const sourceWeekEnd = addDaysIso(parsedDate.data, -1);
+
+  const sourceShifts = await db
+    .select({
+      employeeId: employeeShiftsTable.employeeId,
+      shiftId: employeeShiftsTable.shiftId,
+      shiftDate: employeeShiftsTable.shiftDate,
+      allowOvertime: employeeShiftsTable.allowOvertime,
+      maxOvertimeMinutes: employeeShiftsTable.maxOvertimeMinutes,
+      locationOverride: employeeShiftsTable.locationOverride,
+      startTime: shiftsTable.startTime,
+      endTime: shiftsTable.endTime,
+      crossesMidnight: shiftsTable.crossesMidnight,
+    })
+    .from(employeeShiftsTable)
+    .innerJoin(employeeTable, eq(employeeShiftsTable.employeeId, employeeTable.id))
+    .innerJoin(shiftsTable, eq(employeeShiftsTable.shiftId, shiftsTable.id))
+    .where(
+      and(
+        gte(employeeShiftsTable.shiftDate, sourceWeekStart),
+        lte(employeeShiftsTable.shiftDate, sourceWeekEnd),
+        eq(employeeTable.isActive, true),
+        isNull(employeeTable.archivedAt),
+        isNull(shiftsTable.archivedAt)
+      )
+    );
+
+  if (sourceShifts.length === 0) {
+    return actionErr(
+      'BAD_REQUEST',
+      'No active shifts found in the previous week to copy.'
+    );
+  }
+
+  const rowsToInsert = sourceShifts.map((s) => {
+    const newShiftDate = addDaysIso(s.shiftDate, 7);
+    const { startAtUTC, endAtUTC } = computeShiftUtcBounds(
+      newShiftDate,
+      s.startTime,
+      s.endTime,
+      s.crossesMidnight
+    );
+    return {
+      employeeId: s.employeeId,
+      shiftId: s.shiftId,
+      shiftDate: newShiftDate,
+      startAtUTC,
+      endAtUTC,
+      allowOvertime: s.allowOvertime,
+      maxOvertimeMinutes: s.maxOvertimeMinutes,
+      locationOverride: s.locationOverride,
+    };
+  });
+
+  const inserted = await db
+    .insert(employeeShiftsTable)
+    .values(rowsToInsert)
+    .onConflictDoNothing({
+      target: [
+        employeeShiftsTable.employeeId,
+        employeeShiftsTable.shiftId,
+        employeeShiftsTable.shiftDate,
+      ],
+    })
+    .returning({ id: employeeShiftsTable.id });
+
+  revalidatePath('/admin/shifts');
+  revalidatePath('/admin');
+
+  return actionOk({
+    success: true,
+    copiedCount: inserted.length,
+    skippedCount: rowsToInsert.length - inserted.length,
+    sourceCount: sourceShifts.length,
   });
 }
 

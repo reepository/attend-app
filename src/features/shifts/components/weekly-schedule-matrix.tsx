@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Home,
   MapPin,
   Plus,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 import {
   assignEmployeeShiftsBulk,
+  copyPreviousWeekShifts,
   deleteEmployeeShift,
   updateEmployeeShiftLocation,
 } from '@/features/shifts/actions/shifts';
@@ -125,6 +127,8 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
     shift: WeeklyShiftItem;
     employeeName: string;
   } | null>(null);
+  const [confirmCopyPrev, setConfirmCopyPrev] = useState(false);
+  const [copyingPrev, setCopyingPrev] = useState(false);
   const [actionBanner, setActionBanner] = useState<{
     text: string;
     isError?: boolean;
@@ -249,6 +253,28 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
           : 'Employee default';
     setActionBanner({
       text: `Set ${employeeName}'s shift on ${formatFullDate(shift.shiftDate)} to ${label}.`,
+    });
+    await invalidateScheduleQueries();
+  };
+
+  const handleCopyPreviousWeek = async () => {
+    setCopyingPrev(true);
+    setActionBanner(null);
+    const { data: resData, error: resError } = await copyPreviousWeekShifts(days[0]);
+    setCopyingPrev(false);
+
+    if (resError || !resData) {
+      setActionBanner({
+        text: resError?.message ?? 'Failed to copy previous week.',
+        isError: true,
+      });
+      return;
+    }
+
+    const skippedText =
+      resData.skippedCount > 0 ? ` (${resData.skippedCount} already scheduled, skipped)` : '';
+    setActionBanner({
+      text: `Copied ${resData.copiedCount} ${resData.copiedCount === 1 ? 'shift' : 'shifts'} from the previous week${skippedText}.`,
     });
     await invalidateScheduleQueries();
   };
@@ -403,6 +429,17 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
             onClick={() => setWeekStart(currentWeekMonday)}
           >
             Today
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9"
+            disabled={copyingPrev}
+            onClick={() => setConfirmCopyPrev(true)}
+          >
+            <Copy className="size-4" />
+            <span>Copy prev week</span>
           </Button>
         </div>
       </div>
@@ -853,6 +890,23 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Copy Previous Week Confirmation */}
+      <ConfirmDialog
+        open={confirmCopyPrev}
+        onOpenChange={setConfirmCopyPrev}
+        title="Copy previous week's schedule?"
+        description={`Copies all active employees' shifts (including overtime and WFH overrides) from ${formatWeekRangeLabel(
+          moment(days[0], 'YYYY-MM-DD', true).subtract(7, 'days').format('YYYY-MM-DD'),
+          moment(days[6], 'YYYY-MM-DD', true).subtract(7, 'days').format('YYYY-MM-DD')
+        )} into ${formatWeekRangeLabel(days[0], days[6])}. Existing shifts in this week will be kept.`}
+        confirmLabel="Copy shifts"
+        pending={copyingPrev}
+        onConfirm={async () => {
+          setConfirmCopyPrev(false);
+          await handleCopyPreviousWeek();
+        }}
+      />
 
       {/* Delete Shift Confirmation */}
       <ConfirmDialog
