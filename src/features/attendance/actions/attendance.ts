@@ -68,6 +68,7 @@ const punchSchema = z.object({
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   accuracyMeters: z.number().min(0).max(100000).nullable().optional(),
+  clientTimestampIso: z.string().datetime().optional(),
 });
 
 export interface PunchActionResponse {
@@ -146,6 +147,22 @@ export async function submitAttendancePunch(
   const flagForSpoofReview =
     settings.spoofPolicy === 'ALLOW_AND_FLAG' && (isBelowAntispoof || isBelowLiveness);
 
+  // Resolve punch timestamp: allow bounded offline timestamps (within past 24h, max +2m clock skew)
+  const serverNow = new Date();
+  let effectivePunchTime = serverNow;
+  if (data.clientTimestampIso) {
+    const parsedClientTime = new Date(data.clientTimestampIso);
+    const maxAgeMs = 24 * 60 * 60 * 1000;
+    const maxFutureSkewMs = 2 * 60 * 1000;
+    if (
+      !Number.isNaN(parsedClientTime.getTime()) &&
+      parsedClientTime.getTime() >= serverNow.getTime() - maxAgeMs &&
+      parsedClientTime.getTime() <= serverNow.getTime() + maxFutureSkewMs
+    ) {
+      effectivePunchTime = parsedClientTime;
+    }
+  }
+
   if (data.mode === 'PERSONAL') {
     const [employee] = await db
       .select({
@@ -188,6 +205,7 @@ export async function submitAttendancePunch(
 
     const punch = await resolveAndRecordPunch({
       employeeId: employee.id,
+      now: effectivePunchTime,
       punchSource: 'FACE_PERSONAL',
       matchConfidence: data.matchConfidence,
       antispoofScore: data.liveness.realScore,
@@ -255,6 +273,7 @@ export async function submitAttendancePunch(
 
   const punch = await resolveAndRecordPunch({
     employeeId: employee.id,
+    now: effectivePunchTime,
     punchSource: 'FACE_KIOSK',
     matchConfidence: data.matchConfidence,
     antispoofScore: data.liveness.realScore,

@@ -173,7 +173,17 @@ function AuditLogsClientInner() {
   const { data, isPending, isFetching, isError, error, refetch } = useQuery({
     queryKey: [
       'audit-logs',
-      { fromDate, toDate, actorId, actionFilter, page, pageSize, sortBy, sortDir, search: debouncedSearch },
+      {
+        fromDate,
+        toDate,
+        actorId,
+        actionFilter,
+        page,
+        pageSize,
+        sortBy,
+        sortDir,
+        search: debouncedSearch,
+      },
     ],
     queryFn: ({ signal }) =>
       fetchApiJson<AuditLogsApiResponse>(
@@ -396,15 +406,19 @@ function AuditLogsClientInner() {
         {stats.map((stat) => {
           const Icon = stat.icon;
           return (
-            <Card key={stat.label} size="sm">
+            <Card key={stat.label}>
               <CardHeader>
                 <CardDescription>{stat.label}</CardDescription>
+                {isPending ? (
+                  <Skeleton className="h-9 w-14" />
+                ) : (
+                  <CardTitle className="text-3xl font-semibold tabular-nums">
+                    {stat.value}
+                  </CardTitle>
+                )}
                 <CardAction>
                   <Icon className="size-4 text-muted-foreground" />
                 </CardAction>
-                <CardTitle className="text-2xl font-semibold tabular-nums">
-                  {isPending ? <Skeleton className="h-7 w-12" /> : stat.value}
-                </CardTitle>
               </CardHeader>
             </Card>
           );
@@ -439,6 +453,7 @@ function AuditLogsClientInner() {
                   setFromDate(next);
                   setPage(1);
                 }}
+                className="h-8"
               />
             </div>
 
@@ -452,6 +467,7 @@ function AuditLogsClientInner() {
                   setToDate(next);
                   setPage(1);
                 }}
+                className="h-8"
               />
             </div>
 
@@ -701,4 +717,3 @@ export function AuditLogsClient() {
     </Suspense>
   );
 }
-

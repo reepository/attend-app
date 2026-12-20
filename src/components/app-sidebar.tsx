@@ -4,9 +4,11 @@ import * as React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
+  FileSpreadsheetIcon,
   FlaskConicalIcon,
   HistoryIcon,
   HourglassIcon,
+  InboxIcon,
   LayoutDashboardIcon,
   LogsIcon,
   SettingsIcon,
@@ -60,6 +62,16 @@ export function AppSidebar({
       title: 'Logs',
       url: '/admin/logs',
       icon: <LogsIcon />,
+    },
+    {
+      title: 'Payroll',
+      url: '/admin/payroll',
+      icon: <FileSpreadsheetIcon />,
+    },
+    {
+      title: 'Requests',
+      url: '/admin/requests',
+      icon: <InboxIcon />,
     },
     ...(admin.role === 'SUPER_ADMIN'
       ? [

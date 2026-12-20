@@ -10,6 +10,7 @@ import {
   CameraOff,
   CheckCircle2,
   Clock,
+  CloudUpload,
   Loader2,
   MapPin,
   Maximize2,
@@ -20,6 +21,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  WifiOff,
 } from 'lucide-react';
 import { submitAttendancePunch } from '@/features/attendance/actions/attendance';
 import { calculateHaversineDistanceMeters } from '@/features/attendance/services/geo';
@@ -43,6 +45,11 @@ import {
   syncFaceCache,
   type FaceCachePayload,
 } from '@/lib/face-cache-db';
+import {
+  enqueueOfflinePunch,
+  listOfflinePunches,
+  removeOfflinePunch,
+} from '@/lib/offline-punch-queue';
 import { loadHumanConstructor } from '@/lib/load-human';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -108,7 +115,7 @@ export interface AttendanceScannerProps {
 interface RecentPunch {
   id: string;
   employeeName: string;
-  action: 'CLOCK_IN' | 'CLOCK_OUT' | 'DEBOUNCED';
+  action: 'CLOCK_IN' | 'CLOCK_OUT' | 'DEBOUNCED' | 'QUEUED_OFFLINE';
   time: string;
   shiftName?: string;
 }
@@ -247,6 +254,10 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [cacheCount, setCacheCount] = useState<number | null>(null);
   const [syncingCache, setSyncingCache] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [queuedCount, setQueuedCount] = useState(0);
+  const [syncingQueue, setSyncingQueue] = useState(false);
+  const syncingQueueRef = useRef(false);
   const [status, setStatus] = useState<AttendanceScannerInitialStatus | undefined>(
     props.initialStatus
   );
@@ -280,6 +291,99 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
   useEffect(() => {
     setMuted(getLocalMuteState());
   }, []);
+
+  const flushOfflineQueue = useCallback(
+    async (silent = false) => {
+      if (syncingQueueRef.current) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+      const pending = await listOfflinePunches(props.mode);
+      setQueuedCount(pending.length);
+      if (pending.length === 0) return;
+
+      syncingQueueRef.current = true;
+      setSyncingQueue(true);
+      let syncedCount = 0;
+
+      try {
+        for (const item of pending) {
+          try {
+            const { error } = await submitAttendancePunch({
+              mode: item.mode,
+              token: item.token,
+              matchedEmployeeId: item.matchedEmployeeId,
+              matchConfidence: item.matchConfidence,
+              liveness: item.liveness,
+              latitude: item.latitude,
+              longitude: item.longitude,
+              accuracyMeters: item.accuracyMeters,
+              clientTimestampIso: item.clientTimestampIso,
+            });
+            // Remove on success or non-transient business response; keep only on network error
+            if (!error || error.code !== 'TOO_MANY_REQUESTS') {
+              await removeOfflinePunch(item.id);
+              syncedCount += 1;
+            }
+          } catch {
+            // Network still unavailable — stop draining and retry later
+            break;
+          }
+        }
+      } finally {
+        const remaining = await listOfflinePunches(props.mode);
+        setQueuedCount(remaining.length);
+        syncingQueueRef.current = false;
+        setSyncingQueue(false);
+        if (!silent && syncedCount > 0) {
+          setResultBanner({
+            variant: 'success',
+            title: `Synced ${syncedCount} offline ${syncedCount === 1 ? 'punch' : 'punches'}`,
+            detail:
+              remaining.length > 0
+                ? `${remaining.length} still pending retry.`
+                : 'All offline punches have been recorded on the server.',
+          });
+        }
+      }
+    },
+    [props.mode]
+  );
+
+  // Track online/offline state and auto-sync queued punches when connectivity returns
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setIsOnline(navigator.onLine);
+
+    void listOfflinePunches(props.mode).then((items) => {
+      setQueuedCount(items.length);
+      if (items.length > 0 && navigator.onLine) {
+        void flushOfflineQueue(true);
+      }
+    });
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      void flushOfflineQueue(false);
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    const retryTimer = setInterval(() => {
+      if (navigator.onLine) {
+        void flushOfflineQueue(true);
+      }
+    }, 30000);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      clearInterval(retryTimer);
+    };
+  }, [props.mode, flushOfflineQueue]);
 
   // Load face embeddings from IndexedDB immediately and refresh in background
   useEffect(() => {
@@ -594,6 +698,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
       const perFrameFloor = Math.max(0.5, similarityThreshold - 0.05);
 
       let matchedEmployeeId: number | null = null;
+      let matchedEmployeeName = 'Employee';
       let bestScore = -1;
 
       if (props.mode === 'PERSONAL') {
@@ -618,6 +723,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
           return;
         }
         matchedEmployeeId = emp.id;
+        matchedEmployeeName = emp.name;
         bestScore = m1.bestScore;
       } else {
         const candidates: CandidateEmployeeVectors[] = cache.employees.map((e) => ({
@@ -670,10 +776,11 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
         }
 
         matchedEmployeeId = mN.employeeId;
+        matchedEmployeeName = matchedEmp.name;
         bestScore = mN.bestScore;
       }
 
-      const { data, error } = await submitAttendancePunch({
+      const punchPayload = {
         mode: props.mode,
         token: props.token,
         matchedEmployeeId,
@@ -688,7 +795,62 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
         latitude: coordsRef.current?.lat ?? null,
         longitude: coordsRef.current?.lng ?? null,
         accuracyMeters: coordsRef.current?.accuracy ?? null,
-      });
+      };
+
+      const queueForOfflineSync = async () => {
+        const nowIso = new Date().toISOString();
+        const localTime = moment(nowIso).format('HH:mm');
+        await enqueueOfflinePunch({
+          id: `${Date.now()}-${matchedEmployeeId}`,
+          ...punchPayload,
+          employeeName: matchedEmployeeName,
+          clientTimestampIso: nowIso,
+          queuedAtIso: nowIso,
+        });
+        const pending = await listOfflinePunches(props.mode);
+        setQueuedCount(pending.length);
+        setResultBanner({
+          variant: 'warning',
+          title: `Saved offline — ${matchedEmployeeName} (${localTime})`,
+          detail:
+            'No internet connection. Your punch is queued locally and will sync automatically when back online.',
+        });
+        if (isKiosk) {
+          setRecentPunches((prev) =>
+            [
+              {
+                id: `${Date.now()}-${matchedEmployeeName}`,
+                employeeName: matchedEmployeeName,
+                action: 'QUEUED_OFFLINE' as const,
+                time: localTime,
+              },
+              ...prev,
+            ].slice(0, 4)
+          );
+        }
+        await playAttendanceCue('CLOCK_IN_ON_TIME', {
+          mode: props.audioMode,
+          volume: props.audioVolume,
+          spokenMessage: `Saved offline for ${matchedEmployeeName}.`,
+        });
+      };
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        await queueForOfflineSync();
+        return;
+      }
+
+      let data;
+      let error;
+      try {
+        const res = await submitAttendancePunch(punchPayload);
+        data = res.data;
+        error = res.error;
+      } catch {
+        // Network failure during submission — queue offline instead of losing the punch
+        await queueForOfflineSync();
+        return;
+      }
 
       if (error || !data) {
         setResultBanner({
@@ -1088,6 +1250,27 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
                 <MapPin className="size-3.5" />
                 <span className="truncate">{props.officeName}</span>
               </Badge>
+              {!isOnline && (
+                <Badge variant="destructive" className="gap-1">
+                  <WifiOff className="size-3.5" />
+                  <span>Offline</span>
+                </Badge>
+              )}
+              {queuedCount > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={!isOnline || syncingQueue}
+                  onClick={() => void flushOfflineQueue(false)}
+                  className="gap-1 tabular-nums"
+                >
+                  <CloudUpload className="size-3.5" />
+                  <span>
+                    {syncingQueue ? 'Syncing...' : `${queuedCount} queued`}
+                  </span>
+                </Button>
+              )}
             </div>
 
             <ButtonGroup className="shrink-0">
@@ -1431,12 +1614,20 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <Badge variant={item.action === 'DEBOUNCED' ? 'outline' : 'secondary'}>
+                  <Badge
+                    variant={
+                      item.action === 'DEBOUNCED' || item.action === 'QUEUED_OFFLINE'
+                        ? 'outline'
+                        : 'secondary'
+                    }
+                  >
                     {item.action === 'CLOCK_IN'
                       ? 'Clocked in'
                       : item.action === 'CLOCK_OUT'
                         ? 'Clocked out'
-                        : 'Already recorded'}
+                        : item.action === 'QUEUED_OFFLINE'
+                          ? 'Queued offline'
+                          : 'Already recorded'}
                   </Badge>
                   <span className="text-xs text-muted-foreground tabular-nums">{item.time}</span>
                 </div>

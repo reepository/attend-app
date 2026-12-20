@@ -97,7 +97,7 @@ export function AdminShell({
           </Button>
         </header>
 
-        <div className="flex flex-col min-w-0">{children}</div>
+        <div className="flex flex-col min-w-0 flex-1">{children}</div>
       </SidebarInset>
     </SidebarProvider>
   );

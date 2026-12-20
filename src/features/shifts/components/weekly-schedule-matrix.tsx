@@ -92,6 +92,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { Separator } from '@/components/ui/separator';
 
 function formatWeekRangeLabel(weekStart: string, weekEnd: string): string {
   const start = moment(weekStart, 'YYYY-MM-DD', true);
@@ -430,6 +431,8 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
           >
             Today
           </Button>
+
+          <Separator orientation="vertical" className="mx-3" />
 
           <Button
             type="button"

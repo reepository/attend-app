@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { eq } from 'drizzle-orm';
 import { ShieldAlert } from 'lucide-react';
 import { AttendanceScanner } from '@/features/attendance';
+import { EmployeePortal } from '@/features/employees';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   Empty,
@@ -14,6 +15,7 @@ import { db } from '@/db';
 import { employeeTable } from '@/db/schema';
 import { getEffectiveOfficeSettings } from '@/lib/settings';
 import {
+  formatBusinessDate,
   getBusinessTimezone,
   getEmployeeCurrentStatus,
   resolveAllowOffsite,
@@ -55,6 +57,7 @@ export default async function PersonalCheckInPage({
     : [null, null];
 
   const businessTz = getBusinessTimezone();
+  const todayStr = formatBusinessDate(new Date(), businessTz);
 
   const formatLocalTime = (d?: Date | null) =>
     d
@@ -85,35 +88,41 @@ export default async function PersonalCheckInPage({
           </CardContent>
         </Card>
       ) : (
-        <AttendanceScanner
-          mode="PERSONAL"
+        <EmployeePortal
           token={token}
-          title={`Welcome, ${employee.name}`}
-          subtitle={`Employee ID: ${employee.employeeCode}`}
-          officeName={settings.officeName}
-          geofenceEnabled={settings.geofenceEnabled}
-          officeLat={settings.latitude}
-          officeLng={settings.longitude}
-          officeRadiusMeters={settings.radiusMeters}
-          allowOffsite={resolveAllowOffsite(
-            employee.allowOffsite,
-            currentStatus?.locationOverride
-          )}
-          audioMode={settings.audioMode}
-          audioVolume={settings.audioVolume}
-          initialStatus={
-            currentStatus
-              ? {
-                  state: currentStatus.state,
-                  shiftName: currentStatus.shiftName,
-                  clockInTime: formatLocalTime(currentStatus.clockInAt),
-                  clockOutTime: formatLocalTime(currentStatus.clockOutAt),
-                  shiftWindow:
-                    currentStatus.startAtUTC && currentStatus.endAtUTC
-                      ? `${formatLocalTime(currentStatus.startAtUTC)} – ${formatLocalTime(currentStatus.endAtUTC)}`
-                      : undefined,
-                }
-              : undefined
+          todayStr={todayStr}
+          scannerSlot={
+            <AttendanceScanner
+              mode="PERSONAL"
+              token={token}
+              title={`Welcome, ${employee.name}`}
+              subtitle={`Employee ID: ${employee.employeeCode}`}
+              officeName={settings.officeName}
+              geofenceEnabled={settings.geofenceEnabled}
+              officeLat={settings.latitude}
+              officeLng={settings.longitude}
+              officeRadiusMeters={settings.radiusMeters}
+              allowOffsite={resolveAllowOffsite(
+                employee.allowOffsite,
+                currentStatus?.locationOverride
+              )}
+              audioMode={settings.audioMode}
+              audioVolume={settings.audioVolume}
+              initialStatus={
+                currentStatus
+                  ? {
+                      state: currentStatus.state,
+                      shiftName: currentStatus.shiftName,
+                      clockInTime: formatLocalTime(currentStatus.clockInAt),
+                      clockOutTime: formatLocalTime(currentStatus.clockOutAt),
+                      shiftWindow:
+                        currentStatus.startAtUTC && currentStatus.endAtUTC
+                          ? `${formatLocalTime(currentStatus.startAtUTC)} – ${formatLocalTime(currentStatus.endAtUTC)}`
+                          : undefined,
+                    }
+                  : undefined
+              }
+            />
           }
         />
       )}
