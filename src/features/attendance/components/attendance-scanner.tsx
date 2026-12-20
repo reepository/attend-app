@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Clock,
   CloudUpload,
+  Download,
   Loader2,
   MapPin,
   Maximize2,
@@ -258,6 +259,10 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
   const [queuedCount, setQueuedCount] = useState(0);
   const [syncingQueue, setSyncingQueue] = useState(false);
   const syncingQueueRef = useRef(false);
+  const [installPrompt, setInstallPrompt] = useState<{
+    prompt: () => Promise<void>;
+    userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+  } | null>(null);
   const [status, setStatus] = useState<AttendanceScannerInitialStatus | undefined>(
     props.initialStatus
   );
@@ -432,6 +437,36 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
+
+  // Listen for browser PWA install prompt (Chrome/Edge/Android tablets)
+  useEffect(() => {
+    if (!isKiosk) return;
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(
+        e as unknown as {
+          prompt: () => Promise<void>;
+          userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+        }
+      );
+    };
+    const onInstalled = () => setInstallPrompt(null);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, [isKiosk]);
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === 'accepted') {
+      setInstallPrompt(null);
+    }
+  };
 
   useEffect(() => {
     if (!isKiosk || !resultBanner) return;
@@ -1287,6 +1322,18 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
 
               {isKiosk && (
                 <>
+                  {installPrompt && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      onClick={() => void handleInstallPwa()}
+                      aria-label="Install kiosk app"
+                      title="Install kiosk app"
+                    >
+                      <Download className="size-4" />
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="outline"
