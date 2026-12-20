@@ -37,7 +37,7 @@ export function DatePicker({
   const selectedDate = parseIsoDate(value);
 
   return (
-    <>
+    <div className="w-full">
       {name && <input type="hidden" name={name} value={value} />}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
@@ -72,7 +72,7 @@ export function DatePicker({
           />
         </PopoverContent>
       </Popover>
-    </>
+    </div>
   );
 }
 
