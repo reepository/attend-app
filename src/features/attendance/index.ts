@@ -1,4 +1,5 @@
 export { AttendanceScanner } from './components/attendance-scanner';
+export { AttendanceTrendChart } from './components/attendance-trend-chart';
 export { DashboardStats } from './components/dashboard-stats';
 export { FaceTestBench } from './components/face-test-bench';
 export { PayrollSummaryClient } from './components/payroll-summary-client';

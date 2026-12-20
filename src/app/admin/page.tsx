@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { DashboardStats, RosterDataTable } from '@/features/attendance';
+import { AttendanceTrendChart, DashboardStats, RosterDataTable } from '@/features/attendance';
 import { formatFullDate } from '@/lib/date';
 import { formatBusinessDate } from '@/lib/shifts';
 
@@ -13,8 +13,10 @@ export default function AdminDashboardPage() {
   const todayStr = formatBusinessDate();
 
   return (
-    <div className="flex flex-col gap-5 p-5">
+    <div className="flex min-w-0 flex-col gap-5 p-5">
       <DashboardStats />
+
+      <AttendanceTrendChart />
 
       <Card>
         <CardHeader>
