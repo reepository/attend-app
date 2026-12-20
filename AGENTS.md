@@ -1,25 +1,23 @@
 ## Development
 
-When starting the dev server, use background mode:
+This project uses **Next.js 16 (App Router + Turbopack)**, **React 19**, **Tailwind CSS v4**, **shadcn/ui (Base UI)**, and **Drizzle ORM (Neon Postgres)**.
 
+Common commands:
+
+```bash
+npm run dev        # Start Next.js dev server
+npm run lint       # Run ESLint
+npm run typecheck  # Run tsc --noEmit
+npm test           # Run Vitest unit tests
+npm run build      # Production build
 ```
-astro dev --background
-```
 
-Manage the background server with `astro dev stop`, `astro dev status`, and `astro dev logs`.
+## Architecture & Conventions
 
-## Documentation
-
-Full documentation: https://docs.astro.build
-
-Consult these guides before working on related tasks:
-
-- [Adding pages, dynamic routes, or middleware](https://docs.astro.build/en/guides/routing/)
-- [Working with Astro components](https://docs.astro.build/en/basics/astro-components/)
-- [Using React, Vue, Svelte, or other framework components](https://docs.astro.build/en/guides/framework-components/)
-- [Adding or managing content](https://docs.astro.build/en/guides/content-collections/)
-- [Adding styles or using Tailwind](https://docs.astro.build/en/guides/styling/)
-- [Supporting multiple languages](https://docs.astro.build/en/guides/internationalization/)
+- **Feature-based structure:** Keep `src/app/` thin (routing, layouts, API route handlers). Place domain UI, server actions, and services under `src/features/<feature>/` and import across features only through each feature's `index.ts`.
+- **Dependency direction:** `app → features → shared (components/ui, lib, hooks)`. Shared code must never import from `features/`.
+- **Naming:** Use `kebab-case` for component filenames and `@/` path aliases instead of deep relative imports.
+- **UI consistency:** Use shadcn/ui components (`src/components/ui/*`), `h-8` for non-form toolbar/filter controls, `text-xs` (`12px`) minimum font size, `tabular-nums` sans-serif for numbers/codes (avoid monospace fonts), and `moment` helpers from `@/lib/date` for date formatting.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
