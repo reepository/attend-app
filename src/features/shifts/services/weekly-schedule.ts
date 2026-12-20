@@ -33,6 +33,7 @@ export interface WeeklyEmployeeRow {
   id: number;
   name: string;
   employeeCode: string;
+  department: string | null;
   allowOffsite: boolean;
   shiftsByDate: Record<string, WeeklyShiftItem[]>;
 }
@@ -49,6 +50,7 @@ export interface WeeklyScheduleResponse {
   todayStr: string;
   days: string[];
   holidaysByDate: Record<string, string>;
+  departments: string[];
   employees: WeeklyEmployeeRow[];
   activeTemplates: WeeklyShiftTemplateOption[];
 }
@@ -66,6 +68,7 @@ export function getMondayIsoDate(referenceDate: string): string {
 export async function fetchWeeklySchedule(params: {
   weekStart?: string;
   search?: string;
+  department?: string;
 } = {}): Promise<WeeklyScheduleResponse> {
   const todayStr = formatBusinessDate();
   const weekStart = getMondayIsoDate(params.weekStart ?? todayStr);
@@ -78,28 +81,38 @@ export async function fetchWeeklySchedule(params: {
   const weekEnd = days[6];
 
   const search = params.search?.trim() ?? '';
-  const employeeWhere = search
-    ? and(
-        eq(employeeTable.isActive, true),
-        isNull(employeeTable.archivedAt),
-        or(
-          ilike(employeeTable.name, `%${search}%`),
-          ilike(employeeTable.employeeCode, `%${search}%`)
-        )
-      )
-    : and(eq(employeeTable.isActive, true), isNull(employeeTable.archivedAt));
+  const department = params.department?.trim() ?? '';
+  const empConds = [eq(employeeTable.isActive, true), isNull(employeeTable.archivedAt)];
+  if (department) {
+    empConds.push(eq(employeeTable.department, department));
+  }
+  if (search) {
+    const searchCond = or(
+      ilike(employeeTable.name, `%${search}%`),
+      ilike(employeeTable.employeeCode, `%${search}%`),
+      ilike(employeeTable.department, `%${search}%`)
+    );
+    if (searchCond) empConds.push(searchCond);
+  }
+  const employeeWhere = and(...empConds);
 
-  const [employeesRaw, shiftRowsRaw, activeTemplatesRaw, holidaysRaw] = await Promise.all([
-    db
-      .select({
-        id: employeeTable.id,
-        name: employeeTable.name,
-        employeeCode: employeeTable.employeeCode,
-        allowOffsite: employeeTable.allowOffsite,
-      })
-      .from(employeeTable)
-      .where(employeeWhere)
-      .orderBy(asc(employeeTable.name), asc(employeeTable.id)),
+  const [allActiveDeptsRaw, employeesRaw, shiftRowsRaw, activeTemplatesRaw, holidaysRaw] =
+    await Promise.all([
+      db
+        .selectDistinct({ department: employeeTable.department })
+        .from(employeeTable)
+        .where(and(eq(employeeTable.isActive, true), isNull(employeeTable.archivedAt))),
+      db
+        .select({
+          id: employeeTable.id,
+          name: employeeTable.name,
+          employeeCode: employeeTable.employeeCode,
+          department: employeeTable.department,
+          allowOffsite: employeeTable.allowOffsite,
+        })
+        .from(employeeTable)
+        .where(employeeWhere)
+        .orderBy(asc(employeeTable.name), asc(employeeTable.id)),
     db
       .select({
         id: employeeShiftsTable.id,
@@ -165,10 +178,16 @@ export async function fetchWeeklySchedule(params: {
       id: emp.id,
       name: emp.name,
       employeeCode: emp.employeeCode,
+      department: emp.department,
       allowOffsite: emp.allowOffsite,
       shiftsByDate: {},
     });
   }
+
+  const departments = allActiveDeptsRaw
+    .map((d) => d.department)
+    .filter((d): d is string => Boolean(d))
+    .sort((a, b) => a.localeCompare(b));
 
   for (const r of shiftRowsRaw) {
     const empRow = employeeMap.get(r.employeeId);
@@ -201,6 +220,7 @@ export async function fetchWeeklySchedule(params: {
     todayStr,
     days,
     holidaysByDate,
+    departments,
     employees: Array.from(employeeMap.values()),
     activeTemplates: activeTemplatesRaw.map((t) => ({
       id: t.id,

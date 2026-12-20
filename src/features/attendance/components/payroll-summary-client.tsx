@@ -50,6 +50,14 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '@/components/ui/empty';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const COLUMN_LABELS: Record<string, string> = {
@@ -82,6 +90,7 @@ function formatDuration(minutes: number): string {
 
 function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
   const [month, setMonth] = useState(defaultMonth);
+  const [departmentFilter, setDepartmentFilter] = useState('');
 
   const {
     sorting,
@@ -106,11 +115,14 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
   const sortDir: 'asc' | 'desc' = activeSort?.desc ? 'desc' : 'asc';
 
   const { data, isPending, isFetching, isError, error, refetch } = useQuery({
-    queryKey: ['monthly-payroll', { month, sortBy, sortDir, search: debouncedSearch }],
+    queryKey: [
+      'monthly-payroll',
+      { month, department: departmentFilter, sortBy, sortDir, search: debouncedSearch },
+    ],
     queryFn: ({ signal }) =>
       fetchApiJson<MonthlyPayrollResponse>(
         '/api/attendance/payroll',
-        { month, sortBy, sortDir, search: debouncedSearch },
+        { month, department: departmentFilter, sortBy, sortDir, search: debouncedSearch },
         signal
       ),
     placeholderData: keepPreviousData,
@@ -121,6 +133,7 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
     monthLabel: moment(`${month}-01`, 'YYYY-MM-DD', true).format('MMMM YYYY'),
     startDate: `${month}-01`,
     endDate: `${month}-01`,
+    departments: [],
     rows: [],
     stats: {
       employeesScheduled: 0,
@@ -131,6 +144,14 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
     },
   };
 
+  const departmentItems = useMemo(
+    () => ({
+      ALL: 'All departments',
+      ...Object.fromEntries(summary.departments.map((d) => [d, d])),
+    }),
+    [summary.departments]
+  );
+
   const shiftMonth = (delta: number) => {
     setMonth((prev) =>
       moment(`${prev}-01`, 'YYYY-MM-DD', true).add(delta, 'months').format('YYYY-MM')
@@ -138,7 +159,9 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
   };
 
   const isCurrentMonth = month === defaultMonth;
-  const exportHref = `/api/attendance/payroll.csv?month=${encodeURIComponent(month)}`;
+  const exportHref = `/api/attendance/payroll.csv?month=${encodeURIComponent(month)}${
+    departmentFilter ? `&department=${encodeURIComponent(departmentFilter)}` : ''
+  }`;
 
   const columns = useMemo<ColumnDef<PayrollEmployeeRow>[]>(
     () => [
@@ -157,6 +180,7 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
             <div className="truncate font-medium text-foreground">{row.original.employeeName}</div>
             <div className="text-xs text-muted-foreground tabular-nums">
               {row.original.employeeCode}
+              {row.original.department ? ` · ${row.original.department}` : ''}
             </div>
           </div>
         ),
@@ -396,6 +420,30 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
             onRefresh={() => void refetch()}
             rightSlot={
               <div className="flex flex-wrap items-center gap-2">
+                {summary.departments.length > 0 && (
+                  <Select
+                    items={departmentItems}
+                    value={departmentFilter || 'ALL'}
+                    onValueChange={(val) =>
+                      setDepartmentFilter(!val || val === 'ALL' ? '' : val)
+                    }
+                  >
+                    <SelectTrigger className="h-9 w-40" aria-label="Filter by department">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="ALL">All departments</SelectItem>
+                        {summary.departments.map((d) => (
+                          <SelectItem key={d} value={d}>
+                            {d}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                )}
+
                 <div className="flex items-center gap-2">
                   <div className="flex h-9 items-center text-base font-medium text-foreground tabular-nums">
                     <span>{summary.monthLabel}</span>

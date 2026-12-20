@@ -23,6 +23,7 @@ export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const month = sp.get('month');
   const search = sp.get('search') ?? '';
+  const department = sp.get('department') ?? '';
   const rawSortBy = sp.get('sortBy') ?? 'employeeName';
   const sortDir = sp.get('sortDir') === 'desc' ? 'desc' : 'asc';
 
@@ -33,6 +34,7 @@ export async function GET(request: NextRequest) {
   const payload = await fetchMonthlyPayrollSummary({
     month,
     search,
+    department,
     sortBy,
     sortDir,
   });

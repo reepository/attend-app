@@ -22,6 +22,7 @@ export type AttendanceLogSortKey =
 export interface AttendanceLogsApiResponse {
   rows: AttendanceLogViewRow[];
   employees: { id: number; name: string; employeeCode: string }[];
+  departments: string[];
   businessTz: string;
   todayStr: string;
   fromDate: string;
@@ -61,6 +62,7 @@ export async function GET(request: NextRequest) {
   const toDate = searchParams.get('to') || todayStr;
   const statusFilter = searchParams.get('status') || '';
   const employeeIdParam = searchParams.get('employeeId') || '';
+  const departmentFilter = (searchParams.get('department') ?? '').trim();
   const search = (searchParams.get('search') ?? '').trim();
 
   const rawPage = Number(searchParams.get('page') ?? '1');
@@ -96,6 +98,10 @@ export async function GET(request: NextRequest) {
     baseConditions.push(eq(employeeTable.id, empId));
   }
 
+  if (departmentFilter) {
+    baseConditions.push(eq(employeeTable.department, departmentFilter));
+  }
+
   const filterConditions: SQL[] = [...baseConditions];
   if (search) {
     const pattern = `%${search}%`;
@@ -123,15 +129,17 @@ export async function GET(request: NextRequest) {
 
   const orderByClause = sortDir === 'asc' ? asc(sortCol) : desc(sortCol);
 
-  const [employees, statsRows, [{ value: filteredCount }], rawLogs] = await Promise.all([
-    db
-      .select({
-        id: employeeTable.id,
-        name: employeeTable.name,
-        employeeCode: employeeTable.employeeCode,
-      })
-      .from(employeeTable)
-      .orderBy(asc(employeeTable.name)),
+  const [employees, departmentsRaw, statsRows, [{ value: filteredCount }], rawLogs] =
+    await Promise.all([
+      db
+        .select({
+          id: employeeTable.id,
+          name: employeeTable.name,
+          employeeCode: employeeTable.employeeCode,
+        })
+        .from(employeeTable)
+        .orderBy(asc(employeeTable.name)),
+      db.selectDistinct({ department: employeeTable.department }).from(employeeTable),
     db
       .select({
         status: attendanceLogsTable.status,
@@ -243,9 +251,15 @@ export async function GET(request: NextRequest) {
   const pendingOvertimeCount = statsRows.filter((l) => l.overtimeStatus === 'PENDING').length;
   const totalPages = Math.max(1, Math.ceil(filteredCount / pageSize));
 
+  const departments = departmentsRaw
+    .map((d) => d.department)
+    .filter((d): d is string => Boolean(d))
+    .sort((a, b) => a.localeCompare(b));
+
   const payload: AttendanceLogsApiResponse = {
     rows,
     employees,
+    departments,
     businessTz,
     todayStr,
     fromDate,

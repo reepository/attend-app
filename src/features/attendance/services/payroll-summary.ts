@@ -25,6 +25,7 @@ export interface PayrollEmployeeRow {
   employeeId: number;
   employeeCode: string;
   employeeName: string;
+  department: string | null;
   scheduledDays: number;
   presentDays: number;
   excusedDays: number;
@@ -45,6 +46,7 @@ export interface MonthlyPayrollResponse {
   monthLabel: string;
   startDate: string;
   endDate: string;
+  departments: string[];
   rows: PayrollEmployeeRow[];
   stats: {
     employeesScheduled: number;
@@ -67,6 +69,7 @@ export function normalizeMonthParam(raw?: string | null): string {
 export async function fetchMonthlyPayrollSummary(params: {
   month?: string | null;
   search?: string;
+  department?: string;
   sortBy?: PayrollSortKey;
   sortDir?: 'asc' | 'desc';
 } = {}): Promise<MonthlyPayrollResponse> {
@@ -84,6 +87,7 @@ export async function fetchMonthlyPayrollSummary(params: {
         id: employeeTable.id,
         employeeCode: employeeTable.employeeCode,
         name: employeeTable.name,
+        department: employeeTable.department,
         allowOffsite: employeeTable.allowOffsite,
       })
       .from(employeeTable)
@@ -94,6 +98,7 @@ export async function fetchMonthlyPayrollSummary(params: {
         employeeId: employeeTable.id,
         employeeCode: employeeTable.employeeCode,
         employeeName: employeeTable.name,
+        employeeDepartment: employeeTable.department,
         employeeAllowOffsite: employeeTable.allowOffsite,
         shiftDate: employeeShiftsTable.shiftDate,
         locationOverride: employeeShiftsTable.locationOverride,
@@ -134,13 +139,19 @@ export async function fetchMonthlyPayrollSummary(params: {
 
   const map = new Map<number, PayrollEmployeeRow>();
 
-  const ensureRow = (id: number, code: string, name: string): PayrollEmployeeRow => {
+  const ensureRow = (
+    id: number,
+    code: string,
+    name: string,
+    department: string | null
+  ): PayrollEmployeeRow => {
     let existing = map.get(id);
     if (!existing) {
       existing = {
         employeeId: id,
         employeeCode: code,
         employeeName: name,
+        department,
         scheduledDays: 0,
         presentDays: 0,
         excusedDays: 0,
@@ -161,11 +172,11 @@ export async function fetchMonthlyPayrollSummary(params: {
   };
 
   for (const emp of activeEmployees) {
-    ensureRow(emp.id, emp.employeeCode, emp.name);
+    ensureRow(emp.id, emp.employeeCode, emp.name, emp.department);
   }
 
   for (const r of shiftRows) {
-    const row = ensureRow(r.employeeId, r.employeeCode, r.employeeName);
+    const row = ensureRow(r.employeeId, r.employeeCode, r.employeeName, r.employeeDepartment);
     row.scheduledDays += 1;
 
     const isWfh = resolveAllowOffsite(r.employeeAllowOffsite, r.locationOverride);
@@ -206,22 +217,35 @@ export async function fetchMonthlyPayrollSummary(params: {
   }
 
   const allRows = Array.from(map.values());
+  const departments = Array.from(
+    new Set(allRows.map((r) => r.department).filter((d): d is string => Boolean(d)))
+  ).sort((a, b) => a.localeCompare(b));
+
+  const departmentFilter = (params.department ?? '').trim();
+  const deptFiltered = departmentFilter
+    ? allRows.filter((r) => r.department === departmentFilter)
+    : allRows;
+
   const stats = {
-    employeesScheduled: allRows.filter((r) => r.scheduledDays > 0).length,
-    totalRegularMinutes: allRows.reduce((s, r) => s + r.totalRegularMinutes, 0),
-    totalApprovedOvertimeMinutes: allRows.reduce((s, r) => s + r.totalApprovedOvertimeMinutes, 0),
-    totalLateCount: allRows.reduce((s, r) => s + r.lateCount, 0),
-    totalAbsentDays: allRows.reduce((s, r) => s + r.absentDays, 0),
+    employeesScheduled: deptFiltered.filter((r) => r.scheduledDays > 0).length,
+    totalRegularMinutes: deptFiltered.reduce((s, r) => s + r.totalRegularMinutes, 0),
+    totalApprovedOvertimeMinutes: deptFiltered.reduce(
+      (s, r) => s + r.totalApprovedOvertimeMinutes,
+      0
+    ),
+    totalLateCount: deptFiltered.reduce((s, r) => s + r.lateCount, 0),
+    totalAbsentDays: deptFiltered.reduce((s, r) => s + r.absentDays, 0),
   };
 
   const search = (params.search ?? '').trim().toLowerCase();
   const filtered = search
-    ? allRows.filter(
+    ? deptFiltered.filter(
         (r) =>
           r.employeeName.toLowerCase().includes(search) ||
-          r.employeeCode.toLowerCase().includes(search)
+          r.employeeCode.toLowerCase().includes(search) ||
+          (r.department ?? '').toLowerCase().includes(search)
       )
-    : allRows;
+    : deptFiltered;
 
   const sortBy = params.sortBy ?? 'employeeName';
   const dir = params.sortDir === 'desc' ? -1 : 1;
@@ -238,6 +262,7 @@ export async function fetchMonthlyPayrollSummary(params: {
     monthLabel,
     startDate,
     endDate,
+    departments,
     rows: filtered,
     stats,
   };

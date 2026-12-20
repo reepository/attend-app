@@ -22,6 +22,12 @@ const createEmployeeSchema = z.object({
     .min(2, 'Employee code is required (e.g. EMP-001)')
     .transform((val) => val.toUpperCase()),
   name: z.string().trim().min(2, 'Full name must be at least 2 characters'),
+  department: z
+    .string()
+    .trim()
+    .max(60)
+    .nullish()
+    .transform((val) => val || null),
   allowOffsite: z
     .enum(['true', 'false', 'on'])
     .nullish()
@@ -36,6 +42,12 @@ const updateEmployeeSchema = z.object({
     .min(2, 'Employee code is required')
     .transform((val) => val.toUpperCase()),
   name: z.string().trim().min(2, 'Full name must be at least 2 characters'),
+  department: z
+    .string()
+    .trim()
+    .max(60)
+    .nullish()
+    .transform((val) => val || null),
   allowOffsite: z
     .enum(['true', 'false', 'on'])
     .nullish()
@@ -68,6 +80,7 @@ export async function createEmployee(formData: FormData): Promise<
   const parsed = createEmployeeSchema.safeParse({
     employeeCode: formData.get('employeeCode'),
     name: formData.get('name'),
+    department: formData.get('department') ?? undefined,
     allowOffsite: formData.get('allowOffsite') ?? undefined,
   });
 
@@ -94,6 +107,7 @@ export async function createEmployee(formData: FormData): Promise<
     .values({
       employeeCode: parsed.data.employeeCode,
       name: parsed.data.name,
+      department: parsed.data.department,
       personalToken,
       allowOffsite: parsed.data.allowOffsite,
       isActive: true,
@@ -118,6 +132,7 @@ export async function updateEmployee(
     employeeId: formData.get('employeeId'),
     employeeCode: formData.get('employeeCode'),
     name: formData.get('name'),
+    department: formData.get('department') ?? undefined,
     allowOffsite: formData.get('allowOffsite') ?? undefined,
   });
 
@@ -148,6 +163,7 @@ export async function updateEmployee(
     .set({
       employeeCode: parsed.data.employeeCode,
       name: parsed.data.name,
+      department: parsed.data.department,
       allowOffsite: parsed.data.allowOffsite,
     })
     .where(eq(employeeTable.id, parsed.data.employeeId))

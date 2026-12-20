@@ -115,6 +115,17 @@ export function CreateEmployeeForm() {
             />
           </div>
 
+          <div className="space-y-2">
+            <Label htmlFor="department">Department / Team (optional)</Label>
+            <Input
+              id="department"
+              name="department"
+              type="text"
+              placeholder="e.g. Engineering, Operations, Finance"
+              maxLength={60}
+            />
+          </div>
+
           <label
             htmlFor="allowOffsite"
             className="flex items-start gap-2.5 pt-1 text-sm text-foreground cursor-pointer select-none"

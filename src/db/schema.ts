@@ -120,6 +120,7 @@ export const employeeTable = pgTable('employees', {
   id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
   employeeCode: text('employee_code').unique().notNull(),
   name: text('name').notNull(),
+  department: text('department'),
   personalToken: text('personal_token').unique().notNull(),
   allowOffsite: boolean('allow_offsite').default(false).notNull(),
   biometricConsentAt: timestamp('biometric_consent_at'),

@@ -9,6 +9,7 @@ const querySchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/, 'Invalid weekStart date')
     .optional(),
   search: z.string().max(100).default(''),
+  department: z.string().max(60).default(''),
 });
 
 export async function GET(request: NextRequest) {
@@ -21,6 +22,7 @@ export async function GET(request: NextRequest) {
   const parsed = querySchema.safeParse({
     weekStart: sp.get('weekStart') ?? undefined,
     search: sp.get('search') ?? undefined,
+    department: sp.get('department') ?? undefined,
   });
 
   if (!parsed.success) {

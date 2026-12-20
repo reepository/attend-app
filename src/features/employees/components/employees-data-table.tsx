@@ -15,6 +15,7 @@ import {
   AlertCircle,
   Archive,
   ArchiveRestore,
+  Building2,
   Check,
   CheckCircle2,
   Copy,
@@ -71,6 +72,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 const COLUMN_LABELS: Record<string, string> = {
   name: 'Employee',
   employeeCode: 'Employee ID',
+  department: 'Department',
   allowOffsite: 'Default location',
   faceSampleCount: 'Face data',
   isActive: 'Status',
@@ -80,6 +82,7 @@ const COLUMN_LABELS: Record<string, string> = {
 const SORT_KEY_MAP: Record<string, EmployeeSortKey> = {
   name: 'name',
   employeeCode: 'employeeCode',
+  department: 'department',
   allowOffsite: 'allowOffsite',
   faceSampleCount: 'faceSampleCount',
   isActive: 'isActive',
@@ -124,6 +127,7 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
   const [editingEmployee, setEditingEmployee] = useState<EmployeeRow | null>(null);
   const [editCode, setEditCode] = useState('');
   const [editName, setEditName] = useState('');
+  const [editDepartment, setEditDepartment] = useState('');
   const [editAllowOffsite, setEditAllowOffsite] = useState(false);
   const [editPending, setEditPending] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -132,6 +136,7 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
     setEditingEmployee(emp);
     setEditCode(emp.employeeCode);
     setEditName(emp.name);
+    setEditDepartment(emp.department ?? '');
     setEditAllowOffsite(emp.allowOffsite);
     setEditError(null);
   };
@@ -147,6 +152,7 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
     formData.set('employeeId', String(editingEmployee.id));
     formData.set('employeeCode', editCode);
     formData.set('name', editName);
+    formData.set('department', editDepartment);
     if (editAllowOffsite) {
       formData.set('allowOffsite', 'true');
     }
@@ -218,6 +224,7 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
     fd.set('employeeId', String(emp.id));
     fd.set('employeeCode', emp.employeeCode);
     fd.set('name', emp.name);
+    fd.set('department', emp.department ?? '');
     fd.set('allowOffsite', emp.allowOffsite ? 'false' : 'true');
 
     const res = await updateEmployee(fd);
@@ -304,6 +311,22 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
         cell: ({ row }) => (
           <span className="text-sm text-foreground">{row.original.employeeCode}</span>
         ),
+      },
+      {
+        id: 'department',
+        accessorKey: 'department',
+        header: () => (
+          <>
+            <Building2 className="size-4 shrink-0" />
+            <span>Department</span>
+          </>
+        ),
+        cell: ({ row }) =>
+          row.original.department ? (
+            <Badge variant="outline">{row.original.department}</Badge>
+          ) : (
+            <span className="text-sm text-muted-foreground">—</span>
+          ),
       },
       {
         id: 'allowOffsite',
@@ -676,6 +699,18 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
                 placeholder="Budi Santoso"
                 required
                 minLength={2}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="edit-employee-department">Department / Team (optional)</Label>
+              <Input
+                id="edit-employee-department"
+                type="text"
+                value={editDepartment}
+                onChange={(e) => setEditDepartment(e.target.value)}
+                placeholder="e.g. Engineering, Operations, Finance"
+                maxLength={60}
               />
             </div>
 

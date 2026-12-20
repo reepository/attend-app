@@ -119,6 +119,7 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
   const [weekStart, setWeekStart] = useState<string>(currentWeekMonday);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('');
 
   const [busyShiftId, setBusyShiftId] = useState<number | null>(null);
   const [hoveredCell, setHoveredCell] = useState<{ empId: number; day: string } | null>(null);
@@ -153,11 +154,14 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
   }, [searchInput]);
 
   const { data, isPending, isFetching, isError, error, refetch } = useQuery({
-    queryKey: ['weekly-schedule', { weekStart, search: debouncedSearch }],
+    queryKey: [
+      'weekly-schedule',
+      { weekStart, search: debouncedSearch, department: departmentFilter },
+    ],
     queryFn: ({ signal }) =>
       fetchApiJson<WeeklyScheduleResponse>(
         '/api/shifts/weekly',
-        { weekStart, search: debouncedSearch },
+        { weekStart, search: debouncedSearch, department: departmentFilter },
         signal
       ),
     placeholderData: keepPreviousData,
@@ -173,6 +177,15 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
   const employees = data?.employees ?? [];
   const activeTemplates = data?.activeTemplates ?? [];
   const holidaysByDate = data?.holidaysByDate ?? {};
+  const departments = data?.departments ?? [];
+
+  const departmentItems = useMemo(
+    () => ({
+      ALL: 'All departments',
+      ...Object.fromEntries(departments.map((d) => [d, d])),
+    }),
+    [departments]
+  );
 
   useEffect(() => {
     const scroller = tableWrapperRef.current?.querySelector<HTMLDivElement>(
@@ -392,6 +405,28 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
           >
             <RefreshCw className={cn('size-4', isFetching && 'animate-spin')} />
           </Button>
+
+          {departments.length > 0 && (
+            <Select
+              items={departmentItems}
+              value={departmentFilter || 'ALL'}
+              onValueChange={(val) => setDepartmentFilter(!val || val === 'ALL' ? '' : val)}
+            >
+              <SelectTrigger className="h-9 w-40 shrink-0" aria-label="Filter by department">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="ALL">All departments</SelectItem>
+                  {departments.map((d) => (
+                    <SelectItem key={d} value={d}>
+                      {d}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

@@ -31,6 +31,7 @@ export async function GET(request: NextRequest) {
   const toDate = searchParams.get('to') || today;
   const statusFilter = searchParams.get('status') || '';
   const employeeIdParam = searchParams.get('employeeId') || '';
+  const departmentFilter = (searchParams.get('department') || '').trim();
 
   const conditions: SQL[] = [
     gte(employeeShiftsTable.shiftDate, fromDate),
@@ -49,6 +50,10 @@ export async function GET(request: NextRequest) {
   const empId = Number(employeeIdParam);
   if (employeeIdParam && Number.isInteger(empId) && empId > 0) {
     conditions.push(eq(employeeTable.id, empId));
+  }
+
+  if (departmentFilter) {
+    conditions.push(eq(employeeTable.department, departmentFilter));
   }
 
   const rows = await db
@@ -92,6 +97,7 @@ export async function GET(request: NextRequest) {
       fromDate,
       toDate,
       statusFilter: statusFilter || 'ALL',
+      department: departmentFilter || 'ALL',
       rowCount: rows.length,
     },
   });

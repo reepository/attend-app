@@ -131,6 +131,7 @@ export interface AttendanceLogViewRow {
 interface AttendanceLogsApiResponse {
   rows: AttendanceLogViewRow[];
   employees: { id: number; name: string; employeeCode: string }[];
+  departments: string[];
   businessTz: string;
   todayStr: string;
   fromDate: string;
@@ -196,6 +197,7 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
   const [fromDate, setFromDate] = useState(defaultDate);
   const [toDate, setToDate] = useState(defaultDate);
   const [employeeId, setEmployeeId] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
 
   const {
@@ -250,6 +252,7 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
         to: toDate,
         status: statusFilter,
         employeeId,
+        department: departmentFilter,
         page,
         pageSize,
         sortBy,
@@ -265,6 +268,7 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
           to: toDate,
           status: statusFilter || undefined,
           employeeId: employeeId || undefined,
+          department: departmentFilter || undefined,
           page,
           pageSize,
           sortBy,
@@ -279,6 +283,7 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
   const listData: AttendanceLogsApiResponse = data ?? {
     rows: [],
     employees: [],
+    departments: [],
     businessTz,
     todayStr: defaultDate,
     fromDate,
@@ -300,7 +305,16 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
     to: toDate,
     ...(statusFilter ? { status: statusFilter } : {}),
     ...(employeeId ? { employeeId } : {}),
+    ...(departmentFilter ? { department: departmentFilter } : {}),
   }).toString();
+
+  const departmentFilterItems = useMemo(
+    () => ({
+      ALL: 'All departments',
+      ...Object.fromEntries(listData.departments.map((d) => [d, d])),
+    }),
+    [listData.departments]
+  );
 
   const stats = [
     {
@@ -821,7 +835,11 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
         </CardHeader>
 
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div
+            className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+              listData.departments.length > 0 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'
+            }`}
+          >
             <div className="space-y-1.5">
               <Label htmlFor="logs-from">From shift date</Label>
               <DatePicker
@@ -880,6 +898,34 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
                 </SelectContent>
               </Select>
             </div>
+
+            {listData.departments.length > 0 && (
+              <div className="space-y-1.5">
+                <Label htmlFor="logs-department">Department</Label>
+                <Select
+                  items={departmentFilterItems}
+                  value={departmentFilter || 'ALL'}
+                  onValueChange={(val) => {
+                    setDepartmentFilter(!val || val === 'ALL' ? '' : val);
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger id="logs-department" className="h-9 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value="ALL">All departments</SelectItem>
+                      {listData.departments.map((dept) => (
+                        <SelectItem key={dept} value={dept}>
+                          {dept}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <Label htmlFor="logs-status">Status</Label>

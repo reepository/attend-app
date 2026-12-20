@@ -12,7 +12,8 @@ export async function GET(request: NextRequest) {
   }
 
   const month = request.nextUrl.searchParams.get('month');
-  const summary = await fetchMonthlyPayrollSummary({ month });
+  const department = request.nextUrl.searchParams.get('department') ?? '';
+  const summary = await fetchMonthlyPayrollSummary({ month, department });
 
   const toHours = (mins: number) => (mins / 60).toFixed(2);
 
@@ -20,6 +21,7 @@ export async function GET(request: NextRequest) {
     'Month',
     'Employee Code',
     'Employee Name',
+    'Department',
     'Scheduled Days',
     'Present Days',
     'Excused Days',
@@ -41,6 +43,7 @@ export async function GET(request: NextRequest) {
     summary.month,
     r.employeeCode,
     r.employeeName,
+    r.department ?? '',
     r.scheduledDays,
     r.presentDays,
     r.excusedDays,

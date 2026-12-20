@@ -6,6 +6,7 @@ export type EmployeeSortKey =
   | 'id'
   | 'name'
   | 'employeeCode'
+  | 'department'
   | 'allowOffsite'
   | 'faceSampleCount'
   | 'isActive';
@@ -22,6 +23,7 @@ export interface EmployeeRow {
   id: number;
   employeeCode: string;
   name: string;
+  department: string | null;
   personalToken: string;
   allowOffsite: boolean;
   isActive: boolean;
@@ -42,6 +44,8 @@ const getOrderColumn = (sortBy: EmployeeSortKey) => {
       return employeeTable.name;
     case 'employeeCode':
       return employeeTable.employeeCode;
+    case 'department':
+      return employeeTable.department;
     case 'allowOffsite':
       return employeeTable.allowOffsite;
     case 'faceSampleCount':
@@ -68,7 +72,8 @@ export const fetchEmployeesDirectory = async (
     const pattern = `%${search}%`;
     const searchCond = or(
       ilike(employeeTable.name, pattern),
-      ilike(employeeTable.employeeCode, pattern)
+      ilike(employeeTable.employeeCode, pattern),
+      ilike(employeeTable.department, pattern)
     );
     if (searchCond) conditions.push(searchCond);
   }
@@ -90,6 +95,7 @@ export const fetchEmployeesDirectory = async (
       id: employeeTable.id,
       employeeCode: employeeTable.employeeCode,
       name: employeeTable.name,
+      department: employeeTable.department,
       personalToken: employeeTable.personalToken,
       allowOffsite: employeeTable.allowOffsite,
       isActive: employeeTable.isActive,
@@ -113,6 +119,7 @@ export const fetchEmployeesDirectory = async (
       id: r.id,
       employeeCode: r.employeeCode,
       name: r.name,
+      department: r.department,
       personalToken: r.personalToken,
       allowOffsite: r.allowOffsite,
       isActive: r.isActive,
