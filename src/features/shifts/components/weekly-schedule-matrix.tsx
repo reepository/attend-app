@@ -6,11 +6,8 @@ import moment from 'moment';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
-  CalendarDays,
   Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Copy,
   Home,
   MapPin,
@@ -42,6 +39,7 @@ import { Banner, BannerDescription, BannerTitle } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { PeriodNavigator } from '@/components/ui/period-navigator';
 import {
   Dialog,
   DialogClose,
@@ -54,9 +52,7 @@ import {
 import {
   ContextMenu,
   ContextMenuContent,
-  ContextMenuGroup,
   ContextMenuItem,
-  ContextMenuLabel,
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
@@ -92,7 +88,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Separator } from '@/components/ui/separator';
 
 function formatWeekRangeLabel(weekStart: string, weekEnd: string): string {
   const start = moment(weekStart, 'YYYY-MM-DD', true);
@@ -430,42 +425,16 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2">
-            <div className="flex items-center h-8 text-base font-medium text-foreground tabular-nums">
-              <span>{formatWeekRangeLabel(days[0], days[6])}</span>
-            </div>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={() => shiftWeek(-1)}
-              aria-label="Previous week"
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              onClick={() => shiftWeek(1)}
-              aria-label="Next week"
-            >
-              <ChevronRight className="size-4" />
-            </Button>
-          </div>
-
-          <Button
-            type="button"
-            variant="outline"
-            disabled={isCurrentWeek}
-            onClick={() => setWeekStart(currentWeekMonday)}
-          >
-            Today
-          </Button>
-
-          <Separator orientation="vertical" className="mx-3" />
+          <PeriodNavigator
+            label={formatWeekRangeLabel(days[0], days[6])}
+            onPrev={() => shiftWeek(-1)}
+            onNext={() => shiftWeek(1)}
+            prevLabel="Previous week"
+            nextLabel="Next week"
+            resetLabel="Today"
+            isCurrent={isCurrentWeek}
+            onReset={() => setWeekStart(currentWeekMonday)}
+          />
 
           <Button
             type="button"

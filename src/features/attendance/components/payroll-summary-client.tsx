@@ -14,8 +14,6 @@ import {
   AlertCircle,
   AlertTriangle,
   CalendarDays,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Download,
   FileSpreadsheet,
@@ -43,6 +41,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { DataTable, type DataTableColumnToggle } from '@/components/ui/data-table';
+import { PeriodNavigator } from '@/components/ui/period-navigator';
 import {
   Empty,
   EmptyDescription,
@@ -399,10 +398,7 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
             Per-employee attendance rollup for {summary.monthLabel} ready for payroll export.
           </CardDescription>
           <CardAction>
-            <Button
-              nativeButton={false}
-              render={<a href={exportHref} />}
-            >
+            <Button nativeButton={false} render={<a href={exportHref} />}>
               <Download className="size-4" />
               <span>Export CSV</span>
             </Button>
@@ -418,14 +414,12 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
             isFetching={isFetching}
             onRefresh={() => void refetch()}
             rightSlot={
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-6">
                 {summary.departments.length > 0 && (
                   <Select
                     items={departmentItems}
                     value={departmentFilter || 'ALL'}
-                    onValueChange={(val) =>
-                      setDepartmentFilter(!val || val === 'ALL' ? '' : val)
-                    }
+                    onValueChange={(val) => setDepartmentFilter(!val || val === 'ALL' ? '' : val)}
                   >
                     <SelectTrigger className="w-40" aria-label="Filter by department">
                       <SelectValue />
@@ -443,40 +437,16 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
                   </Select>
                 )}
 
-                <div className="flex items-center gap-2">
-                  <div className="flex h-8 items-center text-base font-medium text-foreground tabular-nums">
-                    <span>{summary.monthLabel}</span>
-                  </div>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    onClick={() => shiftMonth(-1)}
-                    aria-label="Previous month"
-                  >
-                    <ChevronLeft className="size-4" />
-                  </Button>
-
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    onClick={() => shiftMonth(1)}
-                    aria-label="Next month"
-                  >
-                    <ChevronRight className="size-4" />
-                  </Button>
-                </div>
-
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isCurrentMonth}
-                  onClick={() => setMonth(defaultMonth)}
-                >
-                  This month
-                </Button>
+                <PeriodNavigator
+                  label={summary.monthLabel}
+                  onPrev={() => shiftMonth(-1)}
+                  onNext={() => shiftMonth(1)}
+                  prevLabel="Previous month"
+                  nextLabel="Next month"
+                  resetLabel="This month"
+                  isCurrent={isCurrentMonth}
+                  onReset={() => setMonth(defaultMonth)}
+                />
               </div>
             }
           />
@@ -569,4 +539,3 @@ export function PayrollSummaryClient({ defaultMonth }: { defaultMonth: string })
     </Suspense>
   );
 }
-
