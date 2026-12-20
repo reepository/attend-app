@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useMemo, useState, type FormEvent } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   rotateEmployeeToken,
@@ -209,32 +209,35 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
       totalPages: 1,
     };
 
-  const refreshDirectory = async () => {
+  const refreshDirectory = useCallback(async () => {
     await Promise.all([
       qc.invalidateQueries({ queryKey: ['employees-directory'] }),
       qc.invalidateQueries({ queryKey: ['employee-stats'] }),
       qc.invalidateQueries({ queryKey: ['dashboard-stats'] }),
     ]);
-  };
+  }, [qc]);
 
-  const handleToggleOffsite = async (emp: EmployeeRow) => {
-    setBusyEmployeeId(emp.id);
-    setActionBanner(null);
-    const fd = new FormData();
-    fd.set('employeeId', String(emp.id));
-    fd.set('employeeCode', emp.employeeCode);
-    fd.set('name', emp.name);
-    fd.set('department', emp.department ?? '');
-    fd.set('allowOffsite', emp.allowOffsite ? 'false' : 'true');
+  const handleToggleOffsite = useCallback(
+    async (emp: EmployeeRow) => {
+      setBusyEmployeeId(emp.id);
+      setActionBanner(null);
+      const fd = new FormData();
+      fd.set('employeeId', String(emp.id));
+      fd.set('employeeCode', emp.employeeCode);
+      fd.set('name', emp.name);
+      fd.set('department', emp.department ?? '');
+      fd.set('allowOffsite', emp.allowOffsite ? 'false' : 'true');
 
-    const res = await updateEmployee(fd);
-    setBusyEmployeeId(null);
-    if (res.error) {
-      setActionBanner({ text: res.error.message, isError: true });
-      return;
-    }
-    await refreshDirectory();
-  };
+      const res = await updateEmployee(fd);
+      setBusyEmployeeId(null);
+      if (res.error) {
+        setActionBanner({ text: res.error.message, isError: true });
+        return;
+      }
+      await refreshDirectory();
+    },
+    [refreshDirectory]
+  );
 
   const handleWipeFace = async (emp: EmployeeRow) => {
     setBusyEmployeeId(emp.id);
@@ -264,17 +267,20 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
     await refreshDirectory();
   };
 
-  const handleToggleArchive = async (emp: EmployeeRow) => {
-    setBusyEmployeeId(emp.id);
-    setActionBanner(null);
-    const res = await toggleArchiveEmployee(emp.id, emp.isActive);
-    setBusyEmployeeId(null);
-    if (res.error) {
-      setActionBanner({ text: res.error.message, isError: true });
-      return;
-    }
-    await refreshDirectory();
-  };
+  const handleToggleArchive = useCallback(
+    async (emp: EmployeeRow) => {
+      setBusyEmployeeId(emp.id);
+      setActionBanner(null);
+      const res = await toggleArchiveEmployee(emp.id, emp.isActive);
+      setBusyEmployeeId(null);
+      if (res.error) {
+        setActionBanner({ text: res.error.message, isError: true });
+        return;
+      }
+      await refreshDirectory();
+    },
+    [refreshDirectory]
+  );
 
   const handleCopyLink = async (emp: EmployeeRow) => {
     const fullUrl = new URL(`/check-in/${emp.personalToken}`, window.location.origin).href;
@@ -500,7 +506,7 @@ function EmployeesDataTableInner({ initialData }: { initialData?: EmployeesDirec
         },
       },
     ],
-    [busyEmployeeId, copiedId]
+    [busyEmployeeId, copiedId, handleToggleArchive, handleToggleOffsite]
   );
 
   const table = useReactTable({

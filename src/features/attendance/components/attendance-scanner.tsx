@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import moment from 'moment';
 import type Human from '@vladmandic/human';
 import {
@@ -254,8 +254,20 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
   const [muted, setMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [cacheCount, setCacheCount] = useState<number | null>(null);
-  const [syncingCache, setSyncingCache] = useState(false);
-  const [isOnline, setIsOnline] = useState(true);
+  const [syncingCache, setSyncingCache] = useState(true);
+  const subscribeOnline = useCallback((cb: () => void) => {
+    window.addEventListener('online', cb);
+    window.addEventListener('offline', cb);
+    return () => {
+      window.removeEventListener('online', cb);
+      window.removeEventListener('offline', cb);
+    };
+  }, []);
+  const isOnline = useSyncExternalStore(
+    subscribeOnline,
+    () => navigator.onLine,
+    () => true
+  );
   const [queuedCount, setQueuedCount] = useState(0);
   const [syncingQueue, setSyncingQueue] = useState(false);
   const syncingQueueRef = useRef(false);
@@ -266,11 +278,21 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
   const [status, setStatus] = useState<AttendanceScannerInitialStatus | undefined>(
     props.initialStatus
   );
-  const [gpsText, setGpsText] = useState('Checking location permissions...');
+  const [gpsText, setGpsText] = useState(() =>
+    props.allowOffsite
+      ? 'Offsite check-in is enabled for this shift.'
+      : !props.geofenceEnabled
+        ? 'Office geofencing is currently disabled.'
+        : 'Checking location permissions...'
+  );
   const [gpsBadge, setGpsBadge] = useState<{
     label: string;
     tone: 'neutral' | 'ok' | 'err';
-  }>({ label: 'GPS pending', tone: 'neutral' });
+  }>(() =>
+    props.allowOffsite || !props.geofenceEnabled
+      ? { label: 'Location exempt', tone: 'ok' }
+      : { label: 'GPS pending', tone: 'neutral' }
+  );
   const [alignment, setAlignment] = useState<AlignmentState>({
     kind: 'idle',
     message: 'Look directly at the camera',
@@ -288,13 +310,17 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
 
   // Live clock
   useEffect(() => {
-    setNow(new Date());
+    const init = setTimeout(() => setNow(new Date()), 0);
     const interval = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(init);
+      clearInterval(interval);
+    };
   }, []);
 
   useEffect(() => {
-    setMuted(getLocalMuteState());
+    const id = setTimeout(() => setMuted(getLocalMuteState()), 0);
+    return () => clearTimeout(id);
   }, []);
 
   const flushOfflineQueue = useCallback(
@@ -354,10 +380,9 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
     [props.mode]
   );
 
-  // Track online/offline state and auto-sync queued punches when connectivity returns
+  // Auto-sync queued punches when connectivity returns
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    setIsOnline(navigator.onLine);
 
     void listOfflinePunches(props.mode).then((items) => {
       setQueuedCount(items.length);
@@ -367,15 +392,10 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
     });
 
     const handleOnline = () => {
-      setIsOnline(true);
       void flushOfflineQueue(false);
-    };
-    const handleOffline = () => {
-      setIsOnline(false);
     };
 
     window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
 
     const retryTimer = setInterval(() => {
       if (navigator.onLine) {
@@ -385,7 +405,6 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
 
     return () => {
       window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
       clearInterval(retryTimer);
     };
   }, [props.mode, flushOfflineQueue]);
@@ -393,7 +412,6 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
   // Load face embeddings from IndexedDB immediately and refresh in background
   useEffect(() => {
     let active = true;
-    setSyncingCache(true);
     void loadAndRefreshFaceCache({
       mode: props.mode,
       token: props.token,
@@ -476,19 +494,15 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
 
   useEffect(() => {
     if (props.allowOffsite || !props.geofenceEnabled) {
-      setGpsText(
-        props.allowOffsite
-          ? 'Offsite check-in is enabled for this shift.'
-          : 'Office geofencing is currently disabled.'
-      );
-      setGpsBadge({ label: 'Location exempt', tone: 'ok' });
       return;
     }
 
     if (!('geolocation' in navigator)) {
-      setGpsText('Geolocation is not supported in this browser.');
-      setGpsBadge({ label: 'GPS error', tone: 'err' });
-      return;
+      const id = setTimeout(() => {
+        setGpsText('Geolocation is not supported in this browser.');
+        setGpsBadge({ label: 'GPS error', tone: 'err' });
+      }, 0);
+      return () => clearTimeout(id);
     }
 
     const watchId = navigator.geolocation.watchPosition(

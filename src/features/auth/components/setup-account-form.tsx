@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, User } from 'lucide-react';
+import { User } from 'lucide-react';
 import { setupInitialAdmin } from '@/features/auth/actions/auth';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {

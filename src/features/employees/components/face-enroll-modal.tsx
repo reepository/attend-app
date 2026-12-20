@@ -12,7 +12,6 @@ import {
   RotateCcw,
   Save,
   ScanFace,
-  ShieldCheck,
 } from 'lucide-react';
 import { enrollEmployeeFace } from '@/features/employees/actions/employees';
 import { loadHumanConstructor } from '@/lib/load-human';

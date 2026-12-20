@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -123,8 +123,9 @@ export function SettingsClient() {
   const [wiping, setWiping] = useState(false);
   const [wipeError, setWipeError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!data) return;
+  const [syncedData, setSyncedData] = useState<SettingsApiResponse | undefined>(undefined);
+  if (data && data !== syncedData) {
+    setSyncedData(data);
     const s = data.settings;
     setOfficeName(s.officeName);
     setLatitude(s.latitude !== null ? String(s.latitude) : '');
@@ -137,7 +138,7 @@ export function SettingsClient() {
     setSpoofPolicy(s.spoofPolicy);
     setMinAntispoofPercent(String(Math.round(s.minAntispoofScore * 100)));
     setGeofenceEnabled(s.geofenceEnabled);
-  }, [data]);
+  }
 
   const handleUseCurrentLocation = () => {
     if (!navigator.geolocation) {

@@ -9,6 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "db:seed": "tsx src/db/seed.ts",
     "test": "vitest run"
@@ -53,8 +54,10 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "drizzle-kit": "^1.0.0-rc.6",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "^16.5.3",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
+    "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }
 }

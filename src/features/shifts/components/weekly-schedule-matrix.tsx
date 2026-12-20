@@ -162,17 +162,18 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
     placeholderData: keepPreviousData,
   });
 
+  const dataDays = data?.days;
   const days = useMemo(() => {
-    if (data?.days?.length === 7) return data.days;
+    if (dataDays?.length === 7) return dataDays;
     const cursor = moment(weekStart, 'YYYY-MM-DD', true);
     return Array.from({ length: 7 }, (_, i) => cursor.clone().add(i, 'days').format('YYYY-MM-DD'));
-  }, [data?.days, weekStart]);
+  }, [dataDays, weekStart]);
 
   const todayStr = data?.todayStr ?? defaultTodayStr;
-  const employees = data?.employees ?? [];
-  const activeTemplates = data?.activeTemplates ?? [];
+  const employees = useMemo(() => data?.employees ?? [], [data?.employees]);
+  const activeTemplates = useMemo(() => data?.activeTemplates ?? [], [data?.activeTemplates]);
   const holidaysByDate = data?.holidaysByDate ?? {};
-  const departments = data?.departments ?? [];
+  const departments = useMemo(() => data?.departments ?? [], [data?.departments]);
 
   const departmentItems = useMemo(
     () => ({

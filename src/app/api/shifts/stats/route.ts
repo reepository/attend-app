@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { count, eq, gte, isNull } from 'drizzle-orm';
+import { count, gte, isNull } from 'drizzle-orm';
 import { db } from '@/db';
 import { employeeShiftsTable, shiftsTable } from '@/db/schema';
 import { getCurrentAdmin } from '@/lib/session';

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useCallback, useMemo, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   flexRender,
@@ -144,38 +144,41 @@ function AdminsDataTableInner() {
     totalPages: 1,
   };
 
-  const handleRevoke = async (admin: AdminAccountRow, isActive?: boolean) => {
-    setBusyId(admin.id);
-    setActionBanner(null);
+  const handleRevoke = useCallback(
+    async (admin: AdminAccountRow, isActive?: boolean) => {
+      setBusyId(admin.id);
+      setActionBanner(null);
 
-    const fd = new FormData();
-    fd.set('targetAdminId', String(admin.id));
-    if (isActive !== undefined) {
-      fd.set('isActive', String(isActive));
-    }
+      const fd = new FormData();
+      fd.set('targetAdminId', String(admin.id));
+      if (isActive !== undefined) {
+        fd.set('isActive', String(isActive));
+      }
 
-    const { error: actionError } = await revokeAdminSession(fd);
-    setBusyId(null);
+      const { error: actionError } = await revokeAdminSession(fd);
+      setBusyId(null);
 
-    if (actionError) {
-      setActionBanner({ text: actionError.message, isError: true });
-      return;
-    }
+      if (actionError) {
+        setActionBanner({ text: actionError.message, isError: true });
+        return;
+      }
 
-    setActionBanner({
-      text:
-        isActive === undefined
-          ? `Revoked all active sessions for ${admin.name}.`
-          : isActive
-            ? `Enabled admin account for ${admin.name}.`
-            : `Disabled admin account for ${admin.name}.`,
-      isError: false,
-    });
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: ['admins-directory'] }),
-      qc.invalidateQueries({ queryKey: ['admins-stats'] }),
-    ]);
-  };
+      setActionBanner({
+        text:
+          isActive === undefined
+            ? `Revoked all active sessions for ${admin.name}.`
+            : isActive
+              ? `Enabled admin account for ${admin.name}.`
+              : `Disabled admin account for ${admin.name}.`,
+        isError: false,
+      });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['admins-directory'] }),
+        qc.invalidateQueries({ queryKey: ['admins-stats'] }),
+      ]);
+    },
+    [qc]
+  );
 
   const columns = useMemo<ColumnDef<AdminAccountRow>[]>(
     () => [
@@ -333,7 +336,7 @@ function AdminsDataTableInner() {
         },
       },
     ],
-    [busyId, directoryData.currentAdminId]
+    [busyId, directoryData.currentAdminId, handleRevoke]
   );
 
   const table = useReactTable({

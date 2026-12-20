@@ -128,7 +128,7 @@ export function FaceTestBench() {
   const [cameraActive, setCameraActive] = useState(false);
   const [starting, setStarting] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [syncingCache, setSyncingCache] = useState(false);
+  const [syncingCache, setSyncingCache] = useState(true);
   const [cachedCount, setCachedCount] = useState<number | null>(null);
   const [modelLoadMs, setModelLoadMs] = useState<number | null>(null);
   const [showMesh, setShowMesh] = useState(true);
@@ -149,7 +149,6 @@ export function FaceTestBench() {
   // Load face catalog from IndexedDB immediately and refresh in background
   useEffect(() => {
     let active = true;
-    setSyncingCache(true);
     void loadAndRefreshFaceCache({
       mode: 'ADMIN',
       onUpdate: (payload) => {

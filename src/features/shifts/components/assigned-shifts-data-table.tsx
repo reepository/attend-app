@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   keepPreviousData,
@@ -165,32 +165,32 @@ function AssignedShiftsDataTableInner({
       totalPages: 1,
     };
 
-  const handleUpdateLocation = async (
-    item: AssignedShiftRow,
-    override: 'OFFICE' | 'REMOTE' | null
-  ) => {
-    setBusyId(item.id);
-    setActionBanner(null);
-    const res = await updateEmployeeShiftLocation(item.id, override);
-    setBusyId(null);
-    if (res.error) {
-      setActionBanner({ text: res.error.message, isError: true });
-      return;
-    }
-    const label =
-      override === 'REMOTE'
-        ? 'WFH / Offsite allowed'
-        : override === 'OFFICE'
-          ? 'Office required'
-          : 'Employee default';
-    setActionBanner({
-      text: `Set ${item.employeeName}'s shift on ${formatFullDate(item.shiftDate)} to ${label}.`,
-    });
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: ['assigned-shifts'] }),
-      qc.invalidateQueries({ queryKey: ['today-roster'] }),
-    ]);
-  };
+  const handleUpdateLocation = useCallback(
+    async (item: AssignedShiftRow, override: 'OFFICE' | 'REMOTE' | null) => {
+      setBusyId(item.id);
+      setActionBanner(null);
+      const res = await updateEmployeeShiftLocation(item.id, override);
+      setBusyId(null);
+      if (res.error) {
+        setActionBanner({ text: res.error.message, isError: true });
+        return;
+      }
+      const label =
+        override === 'REMOTE'
+          ? 'WFH / Offsite allowed'
+          : override === 'OFFICE'
+            ? 'Office required'
+            : 'Employee default';
+      setActionBanner({
+        text: `Set ${item.employeeName}'s shift on ${formatFullDate(item.shiftDate)} to ${label}.`,
+      });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['assigned-shifts'] }),
+        qc.invalidateQueries({ queryKey: ['today-roster'] }),
+      ]);
+    },
+    [qc]
+  );
 
   const handleDeleteAssignment = async (item: AssignedShiftRow) => {
     setBusyId(item.id);
@@ -445,7 +445,7 @@ function AssignedShiftsDataTableInner({
         },
       },
     ],
-    [busyId]
+    [busyId, handleUpdateLocation]
   );
 
   const table = useReactTable({

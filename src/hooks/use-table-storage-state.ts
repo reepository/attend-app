@@ -130,8 +130,6 @@ export function useTableStorageState({
       setDebouncedSearch(trimmedSearch);
     }
     setHydrated(true);
-    // Only hydrate once per storageKey
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
 
   // Debounce searchInput -> debouncedSearch (resetting page to 1 on change)

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useMemo, useState, type FormEvent } from 'react';
 import {
   keepPreviousData,
   useQuery,
@@ -224,23 +224,26 @@ function ShiftTemplatesDataTableInner({
       totalPages: 1,
     };
 
-  const handleToggleArchive = async (shift: ShiftTemplateRow) => {
-    setBusyId(shift.id);
-    setActionBanner(null);
-    const res = await toggleArchiveShiftTemplate(shift.id, !shift.isArchived);
-    setBusyId(null);
-    if (res.error) {
-      setActionBanner({ text: res.error.message, isError: true });
-      return;
-    }
-    setActionBanner({
-      text: `${shift.isArchived ? 'Restored' : 'Archived'} shift template "${shift.name}".`,
-    });
-    await Promise.all([
-      qc.invalidateQueries({ queryKey: ['shift-templates'] }),
-      qc.invalidateQueries({ queryKey: ['shift-stats'] }),
-    ]);
-  };
+  const handleToggleArchive = useCallback(
+    async (shift: ShiftTemplateRow) => {
+      setBusyId(shift.id);
+      setActionBanner(null);
+      const res = await toggleArchiveShiftTemplate(shift.id, !shift.isArchived);
+      setBusyId(null);
+      if (res.error) {
+        setActionBanner({ text: res.error.message, isError: true });
+        return;
+      }
+      setActionBanner({
+        text: `${shift.isArchived ? 'Restored' : 'Archived'} shift template "${shift.name}".`,
+      });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['shift-templates'] }),
+        qc.invalidateQueries({ queryKey: ['shift-stats'] }),
+      ]);
+    },
+    [qc]
+  );
 
   const columns = useMemo<ColumnDef<ShiftTemplateRow>[]>(
     () => [
@@ -378,7 +381,7 @@ function ShiftTemplatesDataTableInner({
         },
       },
     ],
-    [busyId]
+    [busyId, handleToggleArchive]
   );
 
   const table = useReactTable({
