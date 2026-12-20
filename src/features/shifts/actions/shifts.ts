@@ -6,6 +6,7 @@ import { and, eq, gte, inArray, isNull, lte } from 'drizzle-orm';
 import { db } from '@/db';
 import {
   attendanceLogsTable,
+  companyHolidaysTable,
   employeeShiftsTable,
   employeeTable,
   shiftsTable,
@@ -51,6 +52,10 @@ const assignBulkSchema = z.object({
   maxOvertimeMinutes: z.coerce.number().int().min(0).max(720).default(180),
   locationOverride: z.enum(['DEFAULT', 'OFFICE', 'REMOTE']).default('DEFAULT'),
   daysOfWeek: z.array(z.coerce.number().int().min(0).max(6)).nullish(),
+  skipHolidays: z
+    .enum(['true', 'false', 'on'])
+    .nullish()
+    .transform((val) => val === 'true' || val === 'on'),
 });
 
 export async function createShiftTemplate(formData: FormData): Promise<
@@ -226,6 +231,7 @@ export async function assignEmployeeShiftsBulk(formData: FormData): Promise<
     maxOvertimeMinutes: formData.get('maxOvertimeMinutes') ?? 180,
     locationOverride: formData.get('locationOverride') ?? 'DEFAULT',
     daysOfWeek: rawDaysOfWeek.length > 0 ? rawDaysOfWeek : undefined,
+    skipHolidays: formData.get('skipHolidays') ?? undefined,
   });
 
   if (!parsed.success) {
@@ -246,6 +252,20 @@ export async function assignEmployeeShiftsBulk(formData: FormData): Promise<
   const allowedDays =
     input.daysOfWeek && input.daysOfWeek.length > 0 ? new Set(input.daysOfWeek) : null;
 
+  let holidaySet = new Set<string>();
+  if (input.skipHolidays) {
+    const holidays = await db
+      .select({ date: companyHolidaysTable.date })
+      .from(companyHolidaysTable)
+      .where(
+        and(
+          gte(companyHolidaysTable.date, input.startDate),
+          lte(companyHolidaysTable.date, effectiveEndDate)
+        )
+      );
+    holidaySet = new Set(holidays.map((h) => h.date));
+  }
+
   const dates: string[] = [];
   const MAX_SPAN_DAYS = 93;
   let scannedDays = 0;
@@ -254,14 +274,18 @@ export async function assignEmployeeShiftsBulk(formData: FormData): Promise<
     if (scannedDays > MAX_SPAN_DAYS) {
       return actionErr('BAD_REQUEST', `Date range cannot exceed ${MAX_SPAN_DAYS} days at once.`);
     }
-    if (!allowedDays || allowedDays.has(cursor.getUTCDay())) {
-      dates.push(cursor.toISOString().slice(0, 10));
+    const iso = cursor.toISOString().slice(0, 10);
+    if ((!allowedDays || allowedDays.has(cursor.getUTCDay())) && !holidaySet.has(iso)) {
+      dates.push(iso);
     }
     cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
 
   if (dates.length === 0) {
-    return actionErr('BAD_REQUEST', 'No dates in the selected range match the chosen weekdays.');
+    return actionErr(
+      'BAD_REQUEST',
+      'No dates in the selected range match the chosen weekdays (or all matching dates are company holidays).'
+    );
   }
 
   const [shift] = await db

@@ -3,6 +3,7 @@ import { and, asc, eq, gte, lte } from 'drizzle-orm';
 import { db } from '@/db';
 import {
   attendanceLogsTable,
+  companyHolidaysTable,
   employeeShiftsTable,
   employeeTable,
 } from '@/db/schema';
@@ -77,7 +78,7 @@ export async function fetchMonthlyPayrollSummary(params: {
   const endDate = monthStart.clone().endOf('month').format('YYYY-MM-DD');
   const monthLabel = monthStart.format('MMMM YYYY');
 
-  const [activeEmployees, shiftRows] = await Promise.all([
+  const [activeEmployees, shiftRows, holidaysRaw] = await Promise.all([
     db
       .select({
         id: employeeTable.id,
@@ -118,7 +119,18 @@ export async function fetchMonthlyPayrollSummary(params: {
           lte(employeeShiftsTable.shiftDate, endDate)
         )
       ),
+    db
+      .select({ date: companyHolidaysTable.date })
+      .from(companyHolidaysTable)
+      .where(
+        and(
+          gte(companyHolidaysTable.date, startDate),
+          lte(companyHolidaysTable.date, endDate)
+        )
+      ),
   ]);
+
+  const holidayDates = new Set(holidaysRaw.map((h) => h.date));
 
   const map = new Map<number, PayrollEmployeeRow>();
 
@@ -161,7 +173,7 @@ export async function fetchMonthlyPayrollSummary(params: {
     else row.officeDays += 1;
 
     if (!r.logId) {
-      if (r.shiftDate < todayStr) {
+      if (r.shiftDate < todayStr && !holidayDates.has(r.shiftDate)) {
         row.absentDays += 1;
       }
       continue;

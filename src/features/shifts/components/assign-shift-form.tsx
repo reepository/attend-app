@@ -356,6 +356,20 @@ export function AssignShiftForm({
             <FormField>
               <label className="flex items-center gap-2.5 text-sm text-foreground cursor-pointer pt-1">
                 <input
+                  id="skipHolidays"
+                  name="skipHolidays"
+                  type="checkbox"
+                  value="true"
+                  defaultChecked
+                  className="size-4 rounded border-input"
+                />
+                <span>Skip registered company holidays</span>
+              </label>
+            </FormField>
+
+            <FormField>
+              <label className="flex items-center gap-2.5 text-sm text-foreground cursor-pointer pt-1">
+                <input
                   id="allowOvertime"
                   name="allowOvertime"
                   type="checkbox"

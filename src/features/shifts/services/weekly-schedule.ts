@@ -3,6 +3,7 @@ import { and, asc, eq, gte, ilike, isNull, lte, or } from 'drizzle-orm';
 import { db } from '@/db';
 import {
   attendanceLogsTable,
+  companyHolidaysTable,
   employeeShiftsTable,
   employeeTable,
   shiftsTable,
@@ -47,6 +48,7 @@ export interface WeeklyScheduleResponse {
   weekEnd: string;
   todayStr: string;
   days: string[];
+  holidaysByDate: Record<string, string>;
   employees: WeeklyEmployeeRow[];
   activeTemplates: WeeklyShiftTemplateOption[];
 }
@@ -87,7 +89,7 @@ export async function fetchWeeklySchedule(params: {
       )
     : and(eq(employeeTable.isActive, true), isNull(employeeTable.archivedAt));
 
-  const [employeesRaw, shiftRowsRaw, activeTemplatesRaw] = await Promise.all([
+  const [employeesRaw, shiftRowsRaw, activeTemplatesRaw, holidaysRaw] = await Promise.all([
     db
       .select({
         id: employeeTable.id,
@@ -138,7 +140,24 @@ export async function fetchWeeklySchedule(params: {
       .from(shiftsTable)
       .where(isNull(shiftsTable.archivedAt))
       .orderBy(asc(shiftsTable.name)),
+    db
+      .select({
+        date: companyHolidaysTable.date,
+        name: companyHolidaysTable.name,
+      })
+      .from(companyHolidaysTable)
+      .where(
+        and(
+          gte(companyHolidaysTable.date, weekStart),
+          lte(companyHolidaysTable.date, weekEnd)
+        )
+      ),
   ]);
+
+  const holidaysByDate: Record<string, string> = {};
+  for (const h of holidaysRaw) {
+    holidaysByDate[h.date] = h.name;
+  }
 
   const employeeMap = new Map<number, WeeklyEmployeeRow>();
   for (const emp of employeesRaw) {
@@ -181,6 +200,7 @@ export async function fetchWeeklySchedule(params: {
     weekEnd,
     todayStr,
     days,
+    holidaysByDate,
     employees: Array.from(employeeMap.values()),
     activeTemplates: activeTemplatesRaw.map((t) => ({
       id: t.id,

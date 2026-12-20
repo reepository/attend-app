@@ -172,6 +172,7 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
   const todayStr = data?.todayStr ?? defaultTodayStr;
   const employees = data?.employees ?? [];
   const activeTemplates = data?.activeTemplates ?? [];
+  const holidaysByDate = data?.holidaysByDate ?? {};
 
   useEffect(() => {
     const scroller = tableWrapperRef.current?.querySelector<HTMLDivElement>(
@@ -500,6 +501,7 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
                 const isToday = day === todayStr;
                 const isColHovered = hoveredCell?.day === day;
                 const count = dayCounts[day] ?? 0;
+                const holidayName = holidaysByDate[day];
 
                 return (
                   <TableHead
@@ -523,6 +525,17 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
                     <div className="mt-0.5 text-xs font-normal text-muted-foreground tabular-nums">
                       {count} {count === 1 ? 'shift' : 'shifts'}
                     </div>
+                    {holidayName && (
+                      <div className="mt-1">
+                        <Badge
+                          variant="outline"
+                          className="max-w-full truncate text-xs font-normal text-muted-foreground"
+                          title={holidayName}
+                        >
+                          {holidayName}
+                        </Badge>
+                      </div>
+                    )}
                   </TableHead>
                 );
               })}

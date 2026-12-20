@@ -2,7 +2,11 @@ import { NextResponse, type NextRequest } from 'next/server';
 import moment from 'moment';
 import { and, eq, gte, lte } from 'drizzle-orm';
 import { db } from '@/db';
-import { attendanceLogsTable, employeeShiftsTable } from '@/db/schema';
+import {
+  attendanceLogsTable,
+  companyHolidaysTable,
+  employeeShiftsTable,
+} from '@/db/schema';
 import { getCurrentAdmin } from '@/lib/session';
 import { formatBusinessDate, getBusinessTimezone } from '@/lib/shifts';
 
@@ -46,24 +50,37 @@ export async function GET(request: NextRequest) {
   const startDate = startMoment.format('YYYY-MM-DD');
   const endDate = todayStr;
 
-  const rows = await db
-    .select({
-      shiftDate: employeeShiftsTable.shiftDate,
-      logId: attendanceLogsTable.id,
-      status: attendanceLogsTable.status,
-      punctuality: attendanceLogsTable.punctuality,
-    })
-    .from(employeeShiftsTable)
-    .leftJoin(
-      attendanceLogsTable,
-      eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id)
-    )
-    .where(
-      and(
-        gte(employeeShiftsTable.shiftDate, startDate),
-        lte(employeeShiftsTable.shiftDate, endDate)
+  const [rows, holidaysRaw] = await Promise.all([
+    db
+      .select({
+        shiftDate: employeeShiftsTable.shiftDate,
+        logId: attendanceLogsTable.id,
+        status: attendanceLogsTable.status,
+        punctuality: attendanceLogsTable.punctuality,
+      })
+      .from(employeeShiftsTable)
+      .leftJoin(
+        attendanceLogsTable,
+        eq(attendanceLogsTable.employeeShiftId, employeeShiftsTable.id)
       )
-    );
+      .where(
+        and(
+          gte(employeeShiftsTable.shiftDate, startDate),
+          lte(employeeShiftsTable.shiftDate, endDate)
+        )
+      ),
+    db
+      .select({ date: companyHolidaysTable.date })
+      .from(companyHolidaysTable)
+      .where(
+        and(
+          gte(companyHolidaysTable.date, startDate),
+          lte(companyHolidaysTable.date, endDate)
+        )
+      ),
+  ]);
+
+  const holidayDates = new Set(holidaysRaw.map((h) => h.date));
 
   const byDate = new Map<string, AttendanceTrendPoint>();
   for (let i = 0; i < days; i += 1) {
@@ -86,7 +103,7 @@ export async function GET(request: NextRequest) {
     bucket.scheduled += 1;
 
     if (!r.logId) {
-      if (r.shiftDate < todayStr) {
+      if (r.shiftDate < todayStr && !holidayDates.has(r.shiftDate)) {
         bucket.absent += 1;
       }
       continue;

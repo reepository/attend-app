@@ -17,6 +17,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { updateOfficeSettings, wipeEverything } from '@/features/settings/actions/settings';
+import { HolidaysCard } from '@/features/settings/components/holidays-card';
 import { fetchApiJson } from '@/lib/api-client';
 import type { EffectiveOfficeSettings } from '@/lib/settings';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -617,6 +618,8 @@ export function SettingsClient() {
           </CardContent>
         </Card>
       </div>
+
+      <HolidaysCard />
 
       {isSuperAdmin && (
         <Card className="border-destructive/40">

@@ -239,3 +239,10 @@ export const employeeRequestsTable = pgTable('employeeRequests', {
   reviewedAt: timestamp('reviewed_at'),
   createdAt: timestamp('created_at').defaultNow(),
 });
+
+export const companyHolidaysTable = pgTable('companyHolidays', {
+  id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+  date: text('date').unique().notNull(),
+  name: text('name').notNull(),
+  createdAt: timestamp('created_at').defaultNow(),
+});
