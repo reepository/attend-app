@@ -824,7 +824,6 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
           </CardDescription>
           <CardAction>
             <Button
-              size="sm"
               nativeButton={false}
               render={<a href={`/api/export.csv?${exportQuery}`} />}
             >
@@ -883,7 +882,7 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
                   setPage(1);
                 }}
               >
-                <SelectTrigger id="logs-employee" className="h-9 w-full">
+                <SelectTrigger id="logs-employee" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -910,7 +909,7 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
                     setPage(1);
                   }}
                 >
-                  <SelectTrigger id="logs-department" className="h-9 w-full">
+                  <SelectTrigger id="logs-department" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -937,7 +936,7 @@ function LogsClientInner({ defaultDate, businessTz }: { defaultDate: string; bus
                   setPage(1);
                 }}
               >
-                <SelectTrigger id="logs-status" className="h-9 w-full">
+                <SelectTrigger id="logs-status" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

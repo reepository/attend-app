@@ -586,7 +586,6 @@ export function SettingsClient() {
 
                 <div className="flex flex-wrap gap-2">
                   <Button
-                    size="sm"
                     nativeButton={false}
                     render={
                       <a
@@ -599,7 +598,7 @@ export function SettingsClient() {
                     <ExternalLink className="size-4" />
                     <span>Open kiosk</span>
                   </Button>
-                  <Button type="button" variant="outline" size="sm" onClick={handleCopyKiosk}>
+                  <Button type="button" variant="outline" onClick={handleCopyKiosk}>
                     {copiedKiosk ? <Check className="size-4" /> : <Copy className="size-4" />}
                     <span>{copiedKiosk ? 'Copied' : 'Copy URL'}</span>
                   </Button>

@@ -580,7 +580,6 @@ function AssignedShiftsDataTableInner({
                     <EmptyContent>
                       <Button
                         variant="outline"
-                        size="sm"
                         nativeButton={false}
                         render={<Link href="/admin/shifts/assign" />}
                       >

@@ -117,7 +117,7 @@ export function AttendanceTrendChart() {
               if (val === '7' || val === '14' || val === '30') setDays(val);
             }}
           >
-            <SelectTrigger className="h-9 w-36" aria-label="Select trend period">
+            <SelectTrigger className="w-36" aria-label="Select trend period">
               <SelectValue />
             </SelectTrigger>
             <SelectContent align="end">

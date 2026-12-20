@@ -370,7 +370,7 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-1 min-w-52 max-w-sm items-center gap-2">
-          <InputGroup className="h-9 flex-1 bg-background">
+          <InputGroup className="flex-1 bg-background">
             <InputGroupAddon align="inline-start">
               <Search className="size-4" />
             </InputGroupAddon>
@@ -397,7 +397,7 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
             type="button"
             variant="outline"
             size="icon"
-            className="h-9 w-9 shrink-0"
+            className="shrink-0"
             onClick={() => void refetch()}
             disabled={isFetching}
             aria-label="Refresh schedule"
@@ -412,7 +412,7 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
               value={departmentFilter || 'ALL'}
               onValueChange={(val) => setDepartmentFilter(!val || val === 'ALL' ? '' : val)}
             >
-              <SelectTrigger className="h-9 w-40 shrink-0" aria-label="Filter by department">
+              <SelectTrigger className="w-40 shrink-0" aria-label="Filter by department">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -431,7 +431,7 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2">
-            <div className="flex items-center h-9 text-base font-medium text-foreground tabular-nums">
+            <div className="flex items-center h-8 text-base font-medium text-foreground tabular-nums">
               <span>{formatWeekRangeLabel(days[0], days[6])}</span>
             </div>
 
@@ -439,7 +439,6 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
               type="button"
               variant="outline"
               size="icon"
-              className="h-9 w-9"
               onClick={() => shiftWeek(-1)}
               aria-label="Previous week"
             >
@@ -450,7 +449,6 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
               type="button"
               variant="outline"
               size="icon"
-              className="h-9 w-9"
               onClick={() => shiftWeek(1)}
               aria-label="Next week"
             >
@@ -461,7 +459,6 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
           <Button
             type="button"
             variant="outline"
-            className="h-9"
             disabled={isCurrentWeek}
             onClick={() => setWeekStart(currentWeekMonday)}
           >
@@ -473,7 +470,6 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
           <Button
             type="button"
             variant="outline"
-            className="h-9"
             disabled={copyingPrev}
             onClick={() => setConfirmCopyPrev(true)}
           >
@@ -616,7 +612,6 @@ export default function WeeklyScheduleMatrix({ defaultTodayStr }: { defaultToday
                       <EmptyContent>
                         <Button
                           variant="outline"
-                          size="sm"
                           nativeButton={false}
                           render={<Link href="/admin/employees" />}
                         >

@@ -331,7 +331,6 @@ function RosterDataTableInner({ initialData }: { initialData?: RosterResponse })
                     <EmptyContent>
                       <Button
                         variant="outline"
-                        size="sm"
                         nativeButton={false}
                         render={<Link href="/admin/shifts" />}
                       >

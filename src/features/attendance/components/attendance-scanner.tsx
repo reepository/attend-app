@@ -1312,7 +1312,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
               <Button
                 type="button"
                 variant="outline"
-                size="icon-sm"
+                size="icon"
                 onClick={handleToggleMute}
                 aria-label={muted ? 'Unmute audio feedback' : 'Mute audio feedback'}
                 title={muted ? 'Muted' : 'Sound on'}
@@ -1326,7 +1326,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
                     <Button
                       type="button"
                       variant="outline"
-                      size="icon-sm"
+                      size="icon"
                       onClick={() => void handleInstallPwa()}
                       aria-label="Install kiosk app"
                       title="Install kiosk app"
@@ -1337,7 +1337,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
                   <Button
                     type="button"
                     variant="outline"
-                    size="icon-sm"
+                    size="icon"
                     onClick={() => void handleSyncFaceCache()}
                     disabled={syncingCache}
                     aria-label="Sync enrolled faces"
@@ -1352,7 +1352,7 @@ export function AttendanceScanner(props: AttendanceScannerProps) {
                   <Button
                     type="button"
                     variant="outline"
-                    size="icon-sm"
+                    size="icon"
                     onClick={handleToggleFullscreen}
                     aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
                     title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}

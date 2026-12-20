@@ -68,7 +68,7 @@ export function CreateShiftDialog() {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button size="sm" />}>
+      <DialogTrigger render={<Button />}>
         <Plus className="size-4" />
         <span>New shift template</span>
       </DialogTrigger>

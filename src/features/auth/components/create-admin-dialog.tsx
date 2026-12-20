@@ -75,7 +75,7 @@ export function CreateAdminDialog() {
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button size="sm" />}>
+      <DialogTrigger render={<Button />}>
         <UserPlus className="size-4" />
         <span>Add admin</span>
       </DialogTrigger>

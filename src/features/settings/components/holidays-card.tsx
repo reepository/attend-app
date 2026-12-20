@@ -163,7 +163,7 @@ export function HolidaysCard() {
             />
           </div>
 
-          <Button type="submit" disabled={adding} className="h-9">
+          <Button type="submit" disabled={adding}>
             <Plus className="size-4" />
             <span>{adding ? 'Adding...' : 'Add holiday'}</span>
           </Button>

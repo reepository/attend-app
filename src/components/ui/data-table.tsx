@@ -287,7 +287,7 @@ export function DataTablePagination({
                 if (value) onPageSizeChange(Number(value));
               }}
             >
-              <SelectTrigger size="sm" aria-label="Rows per page">
+              <SelectTrigger aria-label="Rows per page">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">
@@ -306,7 +306,6 @@ export function DataTablePagination({
         <div className="flex items-center gap-1.5">
           <Button
             variant="outline"
-            size="sm"
             disabled={page <= 1 || isFetching}
             onClick={() => onPageChange(page - 1)}
           >
@@ -320,7 +319,6 @@ export function DataTablePagination({
 
           <Button
             variant="outline"
-            size="sm"
             disabled={page >= totalPages || isFetching}
             onClick={() => onPageChange(page + 1)}
           >

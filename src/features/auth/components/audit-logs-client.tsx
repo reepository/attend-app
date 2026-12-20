@@ -433,7 +433,7 @@ function AuditLogsClientInner() {
           </CardDescription>
           {hasActiveFilters && (
             <CardAction>
-              <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
+              <Button type="button" variant="outline" onClick={clearFilters}>
                 <X className="size-4" />
                 <span>Clear filters</span>
               </Button>
@@ -481,7 +481,7 @@ function AuditLogsClientInner() {
                   setPage(1);
                 }}
               >
-                <SelectTrigger id="audit-actor" className="h-9 w-full">
+                <SelectTrigger id="audit-actor" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -507,7 +507,7 @@ function AuditLogsClientInner() {
                   setPage(1);
                 }}
               >
-                <SelectTrigger id="audit-action" className="h-9 w-full">
+                <SelectTrigger id="audit-action" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

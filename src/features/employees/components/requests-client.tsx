@@ -438,7 +438,6 @@ function RequestsClientInner() {
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
                 onClick={() => {
                   setStatusFilter('');
                   setTypeFilter('');
@@ -464,7 +463,7 @@ function RequestsClientInner() {
                   setPage(1);
                 }}
               >
-                <SelectTrigger id="req-filter-status" className="h-9 w-full">
+                <SelectTrigger id="req-filter-status" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -489,7 +488,7 @@ function RequestsClientInner() {
                   setPage(1);
                 }}
               >
-                <SelectTrigger id="req-filter-type" className="h-9 w-full">
+                <SelectTrigger id="req-filter-type" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

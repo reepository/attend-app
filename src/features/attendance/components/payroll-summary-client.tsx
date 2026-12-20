@@ -400,7 +400,6 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
           </CardDescription>
           <CardAction>
             <Button
-              size="sm"
               nativeButton={false}
               render={<a href={exportHref} />}
             >
@@ -428,7 +427,7 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
                       setDepartmentFilter(!val || val === 'ALL' ? '' : val)
                     }
                   >
-                    <SelectTrigger className="h-9 w-40" aria-label="Filter by department">
+                    <SelectTrigger className="w-40" aria-label="Filter by department">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -445,7 +444,7 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
                 )}
 
                 <div className="flex items-center gap-2">
-                  <div className="flex h-9 items-center text-base font-medium text-foreground tabular-nums">
+                  <div className="flex h-8 items-center text-base font-medium text-foreground tabular-nums">
                     <span>{summary.monthLabel}</span>
                   </div>
 
@@ -453,7 +452,6 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
                     type="button"
                     variant="outline"
                     size="icon"
-                    className="h-9 w-9"
                     onClick={() => shiftMonth(-1)}
                     aria-label="Previous month"
                   >
@@ -464,7 +462,6 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
                     type="button"
                     variant="outline"
                     size="icon"
-                    className="h-9 w-9"
                     onClick={() => shiftMonth(1)}
                     aria-label="Next month"
                   >
@@ -475,7 +472,6 @@ function PayrollSummaryClientInner({ defaultMonth }: { defaultMonth: string }) {
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-9"
                   disabled={isCurrentMonth}
                   onClick={() => setMonth(defaultMonth)}
                 >

@@ -1,12 +1,14 @@
-const STATIC_CACHE = 'attend-static-v1';
+const STATIC_CACHE = 'attend-static-v2';
 const MODEL_CACHE = 'attend-models-v1';
 const PAGE_CACHE = 'attend-pages-v1';
 
 const PRECACHE_URLS = [
   '/favicon.ico',
   '/favicon.svg',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
+  '/favicon-96x96.png',
+  '/apple-touch-icon.png',
+  '/web-app-manifest-192x192.png',
+  '/web-app-manifest-512x512.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -59,8 +61,9 @@ self.addEventListener('fetch', (event) => {
   // 2. Cache-first for immutable Next.js static bundles and app icons
   if (
     url.pathname.startsWith('/_next/static/') ||
-    url.pathname.startsWith('/icons/') ||
-    url.pathname.startsWith('/favicon')
+    url.pathname.startsWith('/favicon') ||
+    url.pathname === '/apple-touch-icon.png' ||
+    url.pathname.startsWith('/web-app-manifest-')
   ) {
     event.respondWith(
       caches.open(STATIC_CACHE).then(async (cache) => {

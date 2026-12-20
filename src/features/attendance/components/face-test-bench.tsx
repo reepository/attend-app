@@ -870,7 +870,7 @@ export function FaceTestBench() {
               <Button
                 type="button"
                 variant="outline"
-                size="icon-sm"
+                size="icon"
                 onClick={() => void handleSyncCache()}
                 disabled={syncingCache}
                 aria-label="Sync local face cache"
@@ -985,7 +985,6 @@ export function FaceTestBench() {
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
                 onClick={() => setHistory([])}
               >
                 <Trash2 className="size-4" />

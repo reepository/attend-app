@@ -49,7 +49,7 @@ export default function AdminShiftsPage() {
             Plan weekly employee shifts, manage WFH overrides, and monitor daily coverage.
           </CardDescription>
           <CardAction>
-            <Button size="sm" nativeButton={false} render={<Link href="/admin/shifts/assign" />}>
+            <Button nativeButton={false} render={<Link href="/admin/shifts/assign" />}>
               <CalendarPlus className="size-4" />
               <span>Assign shift</span>
             </Button>
